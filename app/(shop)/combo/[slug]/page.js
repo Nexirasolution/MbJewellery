@@ -1,5 +1,4 @@
 export const dynamic = 'force-dynamic';
-import { Cormorant_Garamond, Jost } from 'next/font/google';
 import { dbConnect } from '@/lib/mongodb';
 import Combo from '@/models/Combo';
 import { formatINR } from '@/lib/utils';
@@ -8,14 +7,20 @@ import ColorPackSelector from '@/components/ColorPackSelector';
 import ComboImageGallery from '@/components/ComboImageGallery';
 import { Gem, RotateCcw, Shield } from 'lucide-react';
 
-/* ───────────── Fonts ───────────── */
-const serif = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-});
-const sans = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], display: 'swap' });
+/* ───────────── Fonts: self-hosted via Fontsource (no Google fetch at build time) ───────────── */
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/500.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/cormorant-garamond/500-italic.css';
+import '@fontsource/jost/300.css';
+import '@fontsource/jost/400.css';
+import '@fontsource/jost/500.css';
+
+// Same shape as the old next/font objects, so the rest of the file is unchanged.
+const serif = { className: 'jw-serif' };
+const sans = { className: 'jw-sans' };
 
 /* ───────────── Theme: Royal Burgundy & Luxury Gold ───────────── */
 const BURGUNDY = '#650018';   // header, footer, buttons, highlights
@@ -27,6 +32,9 @@ const MUTED = '#7A6258';      // secondary text (derived from chocolate)
 
 /* ───────────── Animations (CSS only, respects reduced motion) ───────────── */
 const css = `
+  .jw-serif { font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; }
+  .jw-sans { font-family: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
   .jw-rise { opacity: 0; transform: translateY(18px); animation: jwRise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d, 0s); }
   .jw-frame { clip-path: inset(0 100% 100% 0); animation: jwFrame 1.4s cubic-bezier(.65,0,.25,1) .2s forwards; }
   .jw-line  { transform: scaleX(0); transform-origin: left; animation: jwLine 1.1s ease-out var(--d, .6s) forwards; }
@@ -92,8 +100,10 @@ function Ornament({ delay = '.6s' }) {
 
 /* ───────────── Page ───────────── */
 export default async function ComboPage({ params }) {
+  const { slug } = await params; // Next.js 15: params is a Promise (also fine on 14)
+
   await dbConnect();
-  const combo = await Combo.findOne({ slug: params.slug, isActive: true })
+  const combo = await Combo.findOne({ slug, isActive: true })
     .populate('products.product', 'name slug variants')
     .populate('baseProduct', 'name slug variants')
     .lean();
@@ -104,6 +114,7 @@ export default async function ComboPage({ params }) {
         className={`${sans.className} max-w-3xl mx-auto px-4 py-24 text-center`}
         style={{ color: MUTED, background: IVORY }}
       >
+        <style>{css}</style>
         <Gem size={28} style={{ color: GOLD }} className="mx-auto mb-4" strokeWidth={1.25} />
         <p className={`${serif.className} text-2xl mb-1`} style={{ color: CHOCOLATE }}>This collection is no longer available</p>
         <p className="text-sm">Browse our other combos to find a set you will love.</p>
