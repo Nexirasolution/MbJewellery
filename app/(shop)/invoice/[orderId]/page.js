@@ -1,5 +1,4 @@
 export const dynamic = 'force-dynamic';
-import { Cormorant_Garamond, Jost } from 'next/font/google';
 import { dbConnect } from '@/lib/mongodb';
 import Order from '@/models/Order';
 import Settings from '@/models/Settings';
@@ -7,14 +6,20 @@ import { formatINR } from '@/lib/utils';
 import PrintButton from '@/components/PrintButton';
 import PrintStyles from '@/components/PrintStyles';
 
-/* ───────────── Fonts ───────────── */
-const serif = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-});
-const sans = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], display: 'swap' });
+/* ───────────── Fonts: self-hosted via Fontsource (no Google fetch at build time) ───────────── */
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/500.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/cormorant-garamond/500-italic.css';
+import '@fontsource/jost/300.css';
+import '@fontsource/jost/400.css';
+import '@fontsource/jost/500.css';
+
+// Same shape as the old next/font objects, so the rest of the file is unchanged.
+const serif = { className: 'jw-serif' };
+const sans = { className: 'jw-sans' };
 
 /* ───────────── Theme: Royal Burgundy & Luxury Gold ───────────── */
 const BURGUNDY = '#650018';
@@ -26,6 +31,9 @@ const MUTED = '#6B544B';   // darker than a decorative tone so it prints clearly
 
 /* ───────────── Screen-only animations (all disabled when printing) ───────────── */
 const css = `
+  .jw-serif { font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; }
+  .jw-sans { font-family: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
   .jw-rise { opacity: 0; transform: translateY(14px); animation: jwRise .8s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d, 0s); }
   .jw-frame { clip-path: inset(0 100% 100% 0); animation: jwFrame 1.4s cubic-bezier(.65,0,.25,1) .1s forwards; }
   .jw-line { transform: scaleX(0); transform-origin: left; animation: jwLine 1.1s ease-out var(--d, .5s) forwards; }
@@ -79,13 +87,16 @@ function Ornament({ delay = '.6s', className = '' }) {
 }
 
 export default async function InvoicePage({ params }) {
+  const { orderId } = await params; // Next.js 15: params is a Promise (also fine on 14)
+
   await dbConnect();
-  const order = await Order.findById(params.orderId).lean();
+  const order = await Order.findById(orderId).lean();
   const settings = await Settings.findOne({ key: 'global' }).lean();
 
   if (!order) {
     return (
       <div className={`${sans.className} p-10 text-center text-sm`} style={{ color: MUTED }}>
+        <style>{css}</style>
         Invoice not found.
       </div>
     );
