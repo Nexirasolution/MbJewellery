@@ -1,4 +1,3 @@
-import { Cormorant_Garamond, Jost } from 'next/font/google';
 import { dbConnect } from '@/lib/mongodb';
 import Banner from '@/models/Banner';
 import Product from '@/models/Product';
@@ -19,10 +18,22 @@ import { toCardProduct } from '@/lib/cardProduct';
 import { resolveHomeContent, priceTagHref, occasionHref } from '@/lib/homeDefaults';
 import { ArrowRight } from 'lucide-react';
 
+/* Fonts: self-hosted via Fontsource (no Google fetch at build time) */
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/500.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/cormorant-garamond/500-italic.css';
+import '@fontsource/jost/300.css';
+import '@fontsource/jost/400.css';
+import '@fontsource/jost/500.css';
+
 export const revalidate = 600; // the admin "Save" on /admin/home-content also revalidates this page instantly
 
-const serif = Cormorant_Garamond({ subsets: ['latin'], weight: ['400', '500', '600', '700'], style: ['normal', 'italic'], display: 'swap' });
-const sans = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], display: 'swap' });
+// Same shape as the old next/font objects, so the rest of the file is unchanged.
+const serif = { className: 'jw-serif' };
+const sans = { className: 'jw-sans' };
 
 const BURGUNDY = '#650018';
 const GOLD = '#D4AF37';
@@ -45,6 +56,9 @@ const MARQUEE = ['Necklaces', 'Earrings', 'Bangles', 'Rings', 'Bridal sets', 'An
 
 /* ───────────── Motion & shape styles ───────────── */
 const css = `
+  .jw-serif { font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; }
+  .jw-sans { font-family: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
   /* One orchestrated entrance: the title in the strip draws in, then the gem glints */
   .jw-rise { opacity:0; transform:translateY(14px); animation: jwRise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d,0s); }
   .jw-draw { stroke-dasharray: 200; stroke-dashoffset: 200; animation: jwDraw 2.2s ease-out var(--d,.3s) forwards; }
