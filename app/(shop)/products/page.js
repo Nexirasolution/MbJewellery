@@ -1,0 +1,238 @@
+import Link from 'next/link';
+import { unstable_cache } from 'next/cache';
+import { Cormorant_Garamond, Jost } from 'next/font/google';
+import { Gem } from 'lucide-react';
+import ProductCard from '@/components/ProductCard';
+import Filters from '@/components/Filters';
+import { dbConnect } from '@/lib/mongodb';
+import Product from '@/models/Product';
+import { toCardProduct } from '@/lib/cardProduct';
+
+/* ───────────── Fonts ───────────── */
+const serif = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  style: ['normal', 'italic'],
+  display: 'swap',
+});
+const sans = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], display: 'swap' });
+
+/* ───────────── Theme: Royal Burgundy & Luxury Gold ───────────── */
+const BURGUNDY = '#650018';
+const GOLD = '#D4AF37';
+const IVORY = '#F8F3E9';
+const CHOCOLATE = '#2B1717';
+const CHAMPAGNE = '#E8D8B5';
+const CHAMPAGNE_WASH = '#F1E7CE';
+const MUTED = '#7A6258';
+
+/* ───────────── Animations (CSS only, respects reduced motion) ───────────── */
+const css = `
+  .jw-rise { opacity: 0; transform: translateY(18px); animation: jwRise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d, 0s); }
+  .jw-line { transform: scaleX(0); transform-origin: left; animation: jwLine 1.1s ease-out var(--d, .6s) forwards; }
+  .jw-twinkle { animation: jwTwinkle 3.2s ease-in-out infinite; animation-delay: var(--d, 0s); transform-origin: center; }
+  .jw-shimmer-text {
+    background: linear-gradient(100deg, #B8912A 0%, #F4E3A1 35%, #D4AF37 50%, #B8912A 100%);
+    background-size: 220% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: jwShimmer 4.5s linear infinite;
+  }
+  .jw-page { position: relative; overflow: hidden; transition: transform .25s ease, background-color .3s ease, color .3s ease, box-shadow .3s ease; }
+  .jw-page:hover { background-color: ${BURGUNDY}; color: ${CHAMPAGNE}; transform: translateY(-2px); box-shadow: 0 10px 22px -14px rgba(101,0,24,.65); }
+  .jw-page:active { transform: translateY(0); }
+
+  @keyframes jwRise    { to { opacity: 1; transform: none; } }
+  @keyframes jwLine    { to { transform: scaleX(1); } }
+  @keyframes jwShimmer { from { background-position: 220% 0; } to { background-position: -220% 0; } }
+  @keyframes jwTwinkle { 0%,100% { opacity: .3; transform: scale(.65) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .jw-rise, .jw-line { animation: none; opacity: 1; transform: none; }
+    .jw-twinkle, .jw-shimmer-text { animation: none; }
+    .jw-page { transition: none; }
+  }
+`;
+
+function Sparkle({ size = 12, color = GOLD, delay = '0s' }) {
+  return (
+    <svg className="jw-twinkle" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ '--d': delay }}>
+      <path d="M12 0C12 7 17 12 24 12C17 12 12 17 12 24C12 17 7 12 0 12C7 12 12 7 12 0Z" fill={color} />
+    </svg>
+  );
+}
+
+function Ornament({ delay = '.8s' }) {
+  return (
+    <div className="flex items-center justify-center gap-3 mt-5" aria-hidden="true">
+      <span className="jw-line h-px w-16 sm:w-28" style={{ '--d': delay, background: `linear-gradient(270deg, ${GOLD}, transparent)`, transformOrigin: 'right' }} />
+      <span className="w-2 h-2 rotate-45" style={{ background: GOLD }} />
+      <span className="jw-line h-px w-16 sm:w-28" style={{ '--d': delay, background: `linear-gradient(90deg, ${GOLD}, transparent)` }} />
+    </div>
+  );
+}
+
+const PAGE_SIZE = 24;
+const MAX_PAGE = 100; // stops bots from creating endless cache entries
+
+const SORT_MAP = {
+  newest: { createdAt: -1 },
+  priceLow: { basePrice: 1 },
+  priceHigh: { basePrice: -1 },
+  popular: { soldCount: -1 },
+  rating: { rating: -1 },
+};
+
+// Cached for 10 minutes per (sort, page). The arguments are part of the cache key.
+// Call revalidateTag('products') when admin saves a product to refresh it at once.
+const getProducts = unstable_cache(
+  async (sort, page) => {
+    await dbConnect();
+
+    const query = { isActive: true };
+    const sortStage = { ...SORT_MAP[sort], _id: -1 }; // _id keeps page order stable
+
+    const [products, total] = await Promise.all([
+      Product.find(query)
+        // Only what the card needs, and only the first variant
+        .select({ slug: 1, name: 1, basePrice: 1, variants: { $slice: 1 } })
+        .sort(sortStage)
+        .skip((page - 1) * PAGE_SIZE)
+        .limit(PAGE_SIZE)
+        .lean(),
+      Product.countDocuments(query),
+    ]);
+
+    return {
+      // JSON round-trip strips ObjectIds so the data can go to client components
+      cards: JSON.parse(JSON.stringify(products)).map(toCardProduct),
+      total,
+    };
+  },
+  ['products-list'],
+  { revalidate: 600, tags: ['products'] }
+);
+
+export const metadata = {
+  title: 'All Products | MB Jewellery',
+};
+
+export default async function ProductsPage({ searchParams }) {
+  const sp = await searchParams; // Next.js 15: searchParams is a Promise
+
+  // Only accept known sort values and sane page numbers (keeps the cache small)
+  const sort = SORT_MAP[sp?.sort] ? sp.sort : 'newest';
+  const page = Math.min(Math.max(parseInt(sp?.page, 10) || 1, 1), MAX_PAGE);
+
+  let cards = [];
+  let total = 0;
+  try {
+    ({ cards, total } = await getProducts(sort, page));
+  } catch {}
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageHref = (n) => `/products?sort=${sort}&page=${n}`;
+
+  const pageBtn = {
+    border: `1px solid ${GOLD}`,
+    color: BURGUNDY,
+    background: IVORY,
+  };
+  const pageBtnOff = {
+    border: `1px solid ${CHAMPAGNE}`,
+    color: '#B5A598',
+    background: 'transparent',
+  };
+
+  return (
+    <div className={sans.className} style={{ background: IVORY, color: CHOCOLATE }}>
+      <style>{css}</style>
+
+      {/* Header band */}
+      <header
+        className="relative text-center px-5 pt-12 pb-10 sm:pt-16 sm:pb-12 overflow-hidden"
+        style={{ background: BURGUNDY, borderBottom: `2px solid ${GOLD}` }}
+      >
+        <span className="absolute top-7 left-[14%] hidden sm:block" aria-hidden="true"><Sparkle size={14} /></span>
+        <span className="absolute top-14 right-[16%] hidden sm:block" aria-hidden="true"><Sparkle size={20} delay=".9s" /></span>
+        <span className="absolute bottom-8 left-[26%] hidden sm:block" aria-hidden="true"><Sparkle size={10} delay="1.8s" /></span>
+        <span className="absolute bottom-10 right-[30%] hidden sm:block" aria-hidden="true"><Sparkle size={12} delay="2.4s" /></span>
+
+        <p className={`${serif.className} jw-rise italic text-lg sm:text-xl`} style={{ color: CHAMPAGNE, '--d': '.2s' }}>
+          The collection
+        </p>
+        <h1
+          className={`${serif.className} jw-rise text-[42px] sm:text-[60px] leading-[1.02] font-medium mt-1`}
+          style={{ color: '#fff', '--d': '.4s' }}
+        >
+          All <span className="jw-shimmer-text font-semibold">Jewellery</span>
+        </h1>
+        <Ornament />
+        <p className="jw-rise text-sm font-light mt-4" style={{ color: CHAMPAGNE, '--d': '.8s' }}>
+          {total} {total === 1 ? 'piece' : 'pieces'}
+        </p>
+      </header>
+
+      <section className="max-w-6xl mx-auto px-5 sm:px-6 py-10 sm:py-14">
+        {/* Filters (component unchanged, framed to match) */}
+        <div
+          className="jw-rise px-4 py-3"
+          style={{ background: '#fff', border: `1px solid ${CHAMPAGNE}`, '--d': '.9s' }}
+        >
+          <Filters sort={sort} />
+        </div>
+
+        {cards.length === 0 ? (
+          <div className="jw-rise text-center py-20" style={{ '--d': '1s' }}>
+            <Gem size={34} className="mx-auto mb-4" style={{ color: GOLD }} strokeWidth={1.25} />
+            <p className={`${serif.className} text-2xl`} style={{ color: CHOCOLATE }}>Nothing here yet</p>
+            <p className="text-sm mt-1 font-light" style={{ color: MUTED }}>New pieces arrive often, so check back soon.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-10 sm:gap-y-12 mt-8">
+            {cards.map((p, i) => (
+              // First row loads first (it is above the fold)
+              <div
+                key={p._id}
+                className="jw-rise"
+                style={{ '--d': `${1 + Math.min(i, 8) * 0.09}s` }}
+              >
+                <ProductCard product={p} priority={page === 1 && i < 2} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <nav className="mt-14 flex flex-col items-center gap-5" aria-label="Pagination">
+            <div className="flex items-center gap-4 sm:gap-6 text-sm font-medium">
+              {page > 1 ? (
+                <Link href={pageHref(page - 1)} prefetch={false} className="jw-page px-5 py-2.5" style={pageBtn}>
+                  ← Previous
+                </Link>
+              ) : (
+                <span className="px-5 py-2.5" style={pageBtnOff} aria-disabled="true">← Previous</span>
+              )}
+
+              <span className={`${serif.className} text-lg italic`} style={{ color: BURGUNDY }}>
+                Page {page} of {totalPages}
+              </span>
+
+              {page < totalPages ? (
+                <Link href={pageHref(page + 1)} prefetch={false} className="jw-page px-5 py-2.5" style={pageBtn}>
+                  Next →
+                </Link>
+              ) : (
+                <span className="px-5 py-2.5" style={pageBtnOff} aria-disabled="true">Next →</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2" aria-hidden="true">
+              <span className="w-1.5 h-1.5 rotate-45" style={{ background: CHAMPAGNE }} />
+              <span className="w-2 h-2 rotate-45" style={{ background: GOLD }} />
+              <span className="w-1.5 h-1.5 rotate-45" style={{ background: CHAMPAGNE }} />
+            </div>
+          </nav>
+        )}
+      </section>
+    </div>
+  );
+}

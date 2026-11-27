@@ -1,0 +1,246 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Fonts (--font-display and --font-body are set by next/font in layout.js) */
+
+  /* Brand palette: Royal Burgundy & Luxury Gold */
+  --brand-burgundy: #650018;        /* primary: header, footer, buttons, highlights */
+  --brand-burgundy-dark: #4A0012;   /* primary hover */
+  --brand-burgundy-light: #8A1330;  /* lighter burgundy for gradients */
+  --brand-gold: #D4AF37;            /* accent: borders, icons, buttons */
+  --brand-gold-dark: #8F7220;       /* text-safe gold on ivory (darker shade) */
+  --brand-gold-light: #F4E3A1;      /* shimmer highlight */
+  --brand-cream: #F8F3E9;           /* ivory: page background */
+  --brand-sand: #E8D8B5;            /* champagne: borders, soft accents */
+  --brand-sand-light: #F1E7CE;      /* champagne wash fill */
+  --brand-ink: #2B1717;             /* dark chocolate: headings + body text */
+  --brand-muted: #7A6258;           /* secondary text */
+
+  --brand-border: var(--brand-sand);
+
+  /* Legacy aliases: existing var(--brand-teal*) and var(--brand-peach*) references
+     keep working and now resolve to the new burgundy / gold palette */
+  --brand-teal: var(--brand-burgundy);
+  --brand-teal-dark: var(--brand-burgundy-dark);
+  --brand-peach: var(--brand-gold);
+  --brand-peach-dark: var(--brand-gold-dark);
+  --brand-peach-light: var(--brand-sand-light);
+
+  --ease-lux: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--brand-cream);
+  color: var(--brand-ink);
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--brand-gold);
+  color: var(--brand-burgundy-dark);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 3px;
+}
+
+/* Scrollbar: gold thumb on ivory track */
+::-webkit-scrollbar { height: 6px; width: 6px; }
+::-webkit-scrollbar-track { background: var(--brand-cream); }
+::-webkit-scrollbar-thumb { background: #D4AF3799; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand-gold); }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ───────────── Buttons ───────────── */
+/* All buttons share a gold sheen that sweeps across on hover */
+.btn-primary,
+.btn-secondary,
+.btn-outline,
+.btn-gold {
+  position: relative;
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-weight: 500;
+  border-radius: 0;
+  cursor: pointer;
+  transition: background 0.3s ease, color 0.3s ease, transform 0.25s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.btn-primary::after,
+.btn-gold::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: -60%;
+  width: 40%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+  transform: skewX(-20deg);
+}
+.btn-primary:hover:not(:disabled)::after,
+.btn-gold:hover:not(:disabled)::after {
+  animation: sheen 0.9s ease-out;
+}
+
+/* Primary: solid burgundy with a gold border */
+.btn-primary {
+  background: var(--brand-burgundy);
+  color: var(--brand-sand);
+  padding: 0.7rem 1.6rem;
+  border: 1px solid var(--brand-gold);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand-burgundy-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -14px rgba(101, 0, 24, 0.7);
+}
+.btn-primary:active:not(:disabled) { transform: translateY(0); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Secondary: ivory with champagne border, gold on hover */
+.btn-secondary {
+  background: var(--brand-cream);
+  color: var(--brand-ink);
+  padding: 0.7rem 1.6rem;
+  border: 1px solid var(--brand-border);
+}
+.btn-secondary:hover {
+  background: var(--brand-sand-light);
+  border-color: var(--brand-gold);
+}
+
+/* Outline: burgundy border, fills burgundy on hover */
+.btn-outline {
+  background: transparent;
+  color: var(--brand-burgundy);
+  padding: 0.65rem 1.5rem;
+  border: 1px solid var(--brand-burgundy);
+}
+.btn-outline:hover {
+  background: var(--brand-burgundy);
+  color: var(--brand-sand);
+}
+
+/* Gold: solid luxury gold */
+.btn-gold {
+  background: var(--brand-gold);
+  color: var(--brand-burgundy-dark);
+  font-weight: 600;
+  padding: 0.7rem 1.6rem;
+  border: 1px solid var(--brand-gold);
+}
+.btn-gold:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -14px rgba(143, 114, 32, 0.8);
+}
+
+/* ───────────── Typography ───────────── */
+.section-title {
+  font-family: var(--font-display);
+  color: var(--brand-ink);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+
+/* Gold shimmer for one key word in a heading */
+.text-shimmer {
+  background: linear-gradient(100deg, #B8912A 0%, #F4E3A1 35%, #D4AF37 50%, #B8912A 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 4.5s linear infinite;
+}
+
+/* ───────────── Cards ───────────── */
+.card-soft {
+  background: #FFFCF5;
+  border-radius: 0;
+  border: 1px solid var(--brand-sand);
+  box-shadow: none;
+  transition: border-color 0.3s ease, transform 0.4s var(--ease-lux), box-shadow 0.4s ease;
+}
+.card-soft:hover {
+  border-color: var(--brand-gold);
+  transform: translateY(-4px);
+  box-shadow: 0 18px 30px -20px rgba(101, 0, 24, 0.45);
+}
+
+/* Gold double frame: add to an element for a jewellery-case look */
+.frame-gold {
+  border: 1px solid var(--brand-gold);
+  outline: 1px solid var(--brand-gold);
+  outline-offset: 5px;
+}
+
+/* ───────────── Dividers ───────────── */
+/* Plain hairline: <div class="gold-divider"> */
+.gold-divider {
+  height: 1px;
+  background: var(--brand-sand);
+  margin: 0.75rem 0;
+}
+/* Ornament: <div class="gold-divider-gem"> draws a line, a gold diamond, a line */
+.gold-divider-gem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.gold-divider-gem::before,
+.gold-divider-gem::after {
+  content: '';
+  height: 1px;
+  width: 4rem;
+  background: linear-gradient(90deg, transparent, var(--brand-gold));
+}
+.gold-divider-gem::after { transform: scaleX(-1); }
+.gold-divider-gem > * { display: none; }
+.gold-divider-gem {
+  background: radial-gradient(circle, var(--brand-gold) 0 3px, transparent 3.5px) center / 8px 8px no-repeat;
+}
+
+/* ───────────── Motion utilities ───────────── */
+/* Fade-up on load: <div class="reveal" style="--d: .2s"> */
+.reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: rise 0.9s var(--ease-lux) forwards;
+  animation-delay: var(--d, 0s);
+}
+/* Fade-up as the element scrolls into view (browsers without support just show it) */
+@supports (animation-timeline: view()) {
+  .reveal-scroll {
+    animation: scroll-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
+}
+.float { animation: float 5s ease-in-out infinite; animation-delay: var(--d, 0s); }
+.glint { animation: glint 3.4s ease-in-out infinite; animation-delay: var(--d, 0s); transform-origin: center; }
+
+@keyframes rise { to { opacity: 1; transform: none; } }
+@keyframes scroll-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { from { background-position: 220% 0; } to { background-position: -220% 0; } }
+@keyframes sheen { 0% { left: -60%; } 100% { left: 140%; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes glint { 0%, 100% { opacity: 0.25; transform: scale(0.5) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+  .reveal, .reveal-scroll { opacity: 1; transform: none; }
+}
