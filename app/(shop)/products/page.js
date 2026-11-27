@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { unstable_cache } from 'next/cache';
-import { Cormorant_Garamond, Jost } from 'next/font/google';
 import { Gem } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import Filters from '@/components/Filters';
@@ -8,14 +7,20 @@ import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
 import { toCardProduct } from '@/lib/cardProduct';
 
-/* ───────────── Fonts ───────────── */
-const serif = Cormorant_Garamond({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  style: ['normal', 'italic'],
-  display: 'swap',
-});
-const sans = Jost({ subsets: ['latin'], weight: ['300', '400', '500'], display: 'swap' });
+/* ───────────── Fonts: self-hosted via Fontsource (no Google fetch at build time) ───────────── */
+import '@fontsource/cormorant-garamond/400.css';
+import '@fontsource/cormorant-garamond/500.css';
+import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/cormorant-garamond/700.css';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/cormorant-garamond/500-italic.css';
+import '@fontsource/jost/300.css';
+import '@fontsource/jost/400.css';
+import '@fontsource/jost/500.css';
+
+// Same shape as the old next/font objects, so the rest of the file is unchanged.
+const serif = { className: 'jw-serif' };
+const sans = { className: 'jw-sans' };
 
 /* ───────────── Theme: Royal Burgundy & Luxury Gold ───────────── */
 const BURGUNDY = '#650018';
@@ -28,6 +33,9 @@ const MUTED = '#7A6258';
 
 /* ───────────── Animations (CSS only, respects reduced motion) ───────────── */
 const css = `
+  .jw-serif { font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; }
+  .jw-sans { font-family: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+
   .jw-rise { opacity: 0; transform: translateY(18px); animation: jwRise .9s cubic-bezier(.2,.7,.2,1) forwards; animation-delay: var(--d, 0s); }
   .jw-line { transform: scaleX(0); transform-origin: left; animation: jwLine 1.1s ease-out var(--d, .6s) forwards; }
   .jw-twinkle { animation: jwTwinkle 3.2s ease-in-out infinite; animation-delay: var(--d, 0s); transform-origin: center; }
