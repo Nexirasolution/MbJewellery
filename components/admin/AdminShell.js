@@ -122,7 +122,7 @@ export default function AdminShell({ admin, children }) {
             <Diamond />
             <div className="flex flex-col leading-tight">
               <span className="text-[22px] font-medium" style={{ color: '#fff', fontFamily: 'var(--font-display)' }}>
-                Shea Fashions
+                MB Jewellery
               </span>
               <span className="text-xs italic" style={{ color: GOLD, fontFamily: 'var(--font-display)' }}>
                 Admin panel
