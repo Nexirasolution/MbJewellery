@@ -11,7 +11,9 @@ import { generateSku } from '@/lib/sku';
 import { computeBasePrice } from '@/lib/pricing';
 import { sanitizeFreeShipping } from '@/lib/freeShipping';
 
-// GET /api/products?category=slug&size=M&minPrice=0&maxPrice=2000&sort=newest&page=1&limit=20&flag=bestseller
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// GET /api/products?category=slug&q=bridal&size=M&minPrice=0&maxPrice=2000&sort=newest&page=1&limit=20&flag=bestseller
 // Pass limit=all to skip pagination entirely and return every matching product.
 export async function GET(req) {
   try {
@@ -22,7 +24,7 @@ export async function GET(req) {
     const categorySlug = searchParams.get('category');
     if (categorySlug) {
       const cat = await Category.findOne({ slug: categorySlug }).select('_id parent').lean();
-      if (!cat) return NextResponse.json({ products: [], total: 0 });
+      if (!cat) return NextResponse.json({ products: [], total: 0, page: 1, pages: 1 });
 
       if (cat.parent) {
         query.category = cat._id;
@@ -32,15 +34,25 @@ export async function GET(req) {
       }
     }
 
+    // Keyword search (collections + occasion chips link here as ?q=bridal)
+    const q = (searchParams.get('q') || '').trim().slice(0, 60);
+    if (q) {
+      const rx = new RegExp(escapeRegex(q), 'i');
+      query.$or = [{ name: rx }, { tags: rx }, { material: rx }, { description: rx }];
+    }
+
     const size = searchParams.get('size');
     if (size) query['variants.sizes.size'] = size;
 
-    const minPrice = searchParams.get('minPrice');
-    const maxPrice = searchParams.get('maxPrice');
-    if (minPrice || maxPrice) {
+    // Price filter. Ignores junk values instead of returning nothing.
+    const minPrice = Number(searchParams.get('minPrice'));
+    const maxPrice = Number(searchParams.get('maxPrice'));
+    const hasMin = Number.isFinite(minPrice) && minPrice > 0;
+    const hasMax = Number.isFinite(maxPrice) && maxPrice > 0;
+    if (hasMin || hasMax) {
       query.basePrice = {};
-      if (minPrice) query.basePrice.$gte = Number(minPrice);
-      if (maxPrice) query.basePrice.$lte = Number(maxPrice);
+      if (hasMin) query.basePrice.$gte = minPrice;
+      if (hasMax) query.basePrice.$lte = maxPrice;
     }
 
     const flag = searchParams.get('flag'); // bestseller | topseller | active | featured | newarrival
@@ -77,13 +89,13 @@ export async function GET(req) {
     const limitParam = searchParams.get('limit');
     const fetchAll = limitParam === 'all';
     const page = Math.max(1, Number(searchParams.get('page') || 1));
-    const limit = Number(limitParam || 24);
+    const limit = Math.min(100, Math.max(1, Number(limitParam || 24)));
 
     // sizeChart kept in the populate so quick-view can use the category fallback.
     let productsQuery = Product.find(query)
       .populate('category', 'name slug type sizeChart')
       .sort(sortMap[sort] || sortMap.newest)
-      .lean(); // plain objects: much faster than hydrating Mongoose documents
+      .lean();
 
     if (!fetchAll) {
       productsQuery = productsQuery.skip((page - 1) * limit).limit(limit);
@@ -99,7 +111,7 @@ export async function GET(req) {
         products,
         total,
         page: fetchAll ? 1 : page,
-        pages: fetchAll ? 1 : Math.ceil(total / limit),
+        pages: fetchAll ? 1 : Math.max(1, Math.ceil(total / limit)),
       },
       { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } }
     );

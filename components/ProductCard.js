@@ -19,7 +19,8 @@ const PAPER = '#F8F3E9';
 const FONT_SANS = "'Helvetica Neue', Helvetica, Arial, sans-serif";
 const FONT_SERIF = "Georgia, 'Times New Roman', serif";
 
-const pillBase = { padding: '6px 14px', borderRadius: '2px' };
+// Small badge, tucked into the top-left corner of the image
+const pillSmall = { padding: '3px 8px', borderRadius: '2px' };
 
 // Every animation here is a Tailwind utility (hover transitions), so each card needs
 // no <style> tag and nothing is repeated across a long product grid. The `motion-safe:`
@@ -49,106 +50,114 @@ function ProductCard({ product, priority = false }) {
     [toggleWishlist, wishId]
   );
 
+  const href = `/product/${product.slug}`;
+
   return (
     <div className="group relative" style={{ background: PAPER, fontFamily: FONT_SANS }}>
-      {/* Wishlist button sits outside the Link (valid HTML, better accessibility).
-          No backdrop-filter: expensive to paint across a grid on cheap phones */}
-      <button
-        type="button"
-        onClick={handleWishlistClick}
-        aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
-        aria-pressed={wishlisted}
-        className={`absolute top-4 right-4 z-20 flex items-center justify-center w-9 h-9 rounded-full border transition-all duration-300 active:scale-90 hover:scale-110 hover:bg-[#650018] hover:border-[#650018] ${
-          wishlisted ? 'motion-safe:scale-110' : ''
-        }`}
-        style={{
-          background: wishlisted ? BURGUNDY : 'rgba(248,243,233,0.94)',
-          borderColor: GOLD,
-        }}
-      >
-        <Heart
-          className="w-4 h-4 transition-colors duration-300"
-          strokeWidth={2}
-          style={{ color: wishlisted ? GOLD : BURGUNDY }}
-          fill={wishlisted ? GOLD : 'none'}
-        />
-      </button>
-
-      <Link href={`/product/${product.slug}`} prefetch={false} className="block">
-        <div
-          className="relative aspect-[3/4] overflow-hidden"
-          style={{ background: WASH, border: '1px solid #E8D8B5' }}
-        >
-          {/* Slow, soft zoom on hover */}
-          <Image
-            src={image}
-            alt={product.name}
-            fill
-            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-            quality={75}
-            priority={priority}
-            className={`object-cover transition-transform duration-[900ms] ease-out ${
-              outOfStock ? 'grayscale opacity-70' : 'motion-safe:group-hover:scale-110'
-            }`}
-          />
-
-          {/* Gold inner frame that draws in on hover */}
+      {/* Image box: the wishlist button is anchored to this, so it sits at the bottom of the image.
+          The button is a sibling of the Link (not inside it), which keeps the HTML valid. */}
+      <div className="relative">
+        <Link href={href} prefetch={false} className="block" tabIndex={-1} aria-hidden="true">
           <div
-            className="pointer-events-none absolute inset-2.5 border opacity-0 transition-all duration-500 motion-safe:scale-105 group-hover:opacity-100 motion-safe:group-hover:scale-100"
-            style={{ borderColor: GOLD }}
-            aria-hidden="true"
-          />
+            className="relative aspect-[3/4] overflow-hidden"
+            style={{ background: WASH, border: '1px solid #E8D8B5' }}
+          >
+            {/* Slow, soft zoom on hover */}
+            <Image
+              src={image}
+              alt={product.name}
+              fill
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+              quality={75}
+              priority={priority}
+              className={`object-cover transition-transform duration-[900ms] ease-out ${
+                outOfStock ? 'grayscale opacity-70' : 'motion-safe:group-hover:scale-110'
+              }`}
+            />
 
-          {/* Diamond glint that sweeps across on hover */}
-          {!outOfStock && (
-            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-              <div
-                className="absolute -top-[10%] -bottom-[10%] w-1/3 -left-1/2 skew-x-[-18deg] opacity-0 group-hover:opacity-100 motion-safe:transition-transform motion-safe:duration-[1100ms] motion-safe:ease-out motion-safe:group-hover:translate-x-[420%]"
-                style={{ background: 'linear-gradient(105deg, transparent, rgba(255,246,214,0.55), transparent)' }}
-              />
-            </div>
-          )}
-
-          {/* Status badge */}
-          <div className="absolute top-4 left-4 z-10">
-            {outOfStock ? (
-              <span
-                className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-                style={{ ...pillBase, color: PAPER, background: 'rgba(43,23,23,0.72)' }}
-              >
-                Out of stock
-              </span>
-            ) : lowStock ? (
-              <span
-                className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-                style={{ ...pillBase, color: GOLD, background: BURGUNDY, border: `1px solid ${GOLD}` }}
-              >
-                {totalStock} left
-              </span>
-            ) : discountPct > 0 ? (
-              <span
-                className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-                style={{ ...pillBase, color: BURGUNDY, background: GOLD }}
-              >
-                Sale
-              </span>
-            ) : null}
-          </div>
-
-          {/* "View details" ribbon slides up on hover (desktop only; touch has no hover) */}
-          {!outOfStock && (
+            {/* Gold inner frame that draws in on hover */}
             <div
-              className="hidden sm:flex absolute left-0 right-0 bottom-0 z-10 items-center justify-center gap-2 py-2.5 text-[11px] uppercase tracking-[0.28em] opacity-0 transition-all duration-500 motion-safe:translate-y-full group-hover:opacity-100 motion-safe:group-hover:translate-y-0"
-              style={{ background: 'rgba(101,0,24,0.92)', color: GOLD, fontFamily: FONT_SERIF }}
+              className="pointer-events-none absolute inset-2.5 border opacity-0 transition-all duration-500 motion-safe:scale-105 group-hover:opacity-100 motion-safe:group-hover:scale-100"
+              style={{ borderColor: GOLD }}
               aria-hidden="true"
-            >
-              <span className="block w-1 h-1 rotate-45" style={{ background: GOLD }} />
-              View details
-              <span className="block w-1 h-1 rotate-45" style={{ background: GOLD }} />
-            </div>
-          )}
-        </div>
+            />
 
+            {/* Diamond glint that sweeps across on hover */}
+            {!outOfStock && (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+                <div
+                  className="absolute -top-[10%] -bottom-[10%] w-1/3 -left-1/2 skew-x-[-18deg] opacity-0 group-hover:opacity-100 motion-safe:transition-transform motion-safe:duration-[1100ms] motion-safe:ease-out motion-safe:group-hover:translate-x-[420%]"
+                  style={{ background: 'linear-gradient(105deg, transparent, rgba(255,246,214,0.55), transparent)' }}
+                />
+              </div>
+            )}
+
+            {/* Status badge: small, top-left */}
+            <div className="absolute top-2 left-2 z-10">
+              {outOfStock ? (
+                <span
+                  className="text-[9px] font-semibold uppercase tracking-[0.14em] leading-none inline-block"
+                  style={{ ...pillSmall, color: PAPER, background: 'rgba(43,23,23,0.72)' }}
+                >
+                  Out of stock
+                </span>
+              ) : lowStock ? (
+                <span
+                  className="text-[9px] font-semibold uppercase tracking-[0.14em] leading-none inline-block"
+                  style={{ ...pillSmall, color: GOLD, background: BURGUNDY, border: `1px solid ${GOLD}` }}
+                >
+                  {totalStock} left
+                </span>
+              ) : discountPct > 0 ? (
+                <span
+                  className="text-[9px] font-semibold uppercase tracking-[0.14em] leading-none inline-block"
+                  style={{ ...pillSmall, color: BURGUNDY, background: GOLD }}
+                >
+                  Sale
+                </span>
+              ) : null}
+            </div>
+
+            {/* "View details" ribbon slides up on hover (desktop only; touch has no hover) */}
+            {!outOfStock && (
+              <div
+                className="hidden sm:flex absolute left-0 right-0 bottom-0 z-10 items-center justify-center gap-2 py-2.5 text-[11px] uppercase tracking-[0.28em] opacity-0 transition-all duration-500 motion-safe:translate-y-full group-hover:opacity-100 motion-safe:group-hover:translate-y-0"
+                style={{ background: 'rgba(101,0,24,0.92)', color: GOLD, fontFamily: FONT_SERIF }}
+                aria-hidden="true"
+              >
+                <span className="block w-1 h-1 rotate-45" style={{ background: GOLD }} />
+                View details
+                <span className="block w-1 h-1 rotate-45" style={{ background: GOLD }} />
+              </div>
+            )}
+          </div>
+        </Link>
+
+        {/* Wishlist button: bottom-right of the image.
+            No backdrop-filter: expensive to paint across a grid on cheap phones */}
+        <button
+          type="button"
+          onClick={handleWishlistClick}
+          aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+          aria-pressed={wishlisted}
+          className={`absolute bottom-3 right-3 z-20 flex items-center justify-center w-9 h-9 rounded-full border transition-all duration-300 active:scale-90 hover:scale-110 hover:bg-[#650018] hover:border-[#650018] ${
+            wishlisted ? 'motion-safe:scale-110' : ''
+          }`}
+          style={{
+            background: wishlisted ? BURGUNDY : 'rgba(248,243,233,0.94)',
+            borderColor: GOLD,
+          }}
+        >
+          <Heart
+            className="w-4 h-4 transition-colors duration-300"
+            strokeWidth={2}
+            style={{ color: wishlisted ? GOLD : BURGUNDY }}
+            fill={wishlisted ? GOLD : 'none'}
+          />
+        </button>
+      </div>
+
+      <Link href={href} prefetch={false} className="block">
         <div className="pt-3.5 text-center sm:text-left">
           {/* Name wraps to 2 lines max; fixed min height keeps grid rows aligned */}
           <h3

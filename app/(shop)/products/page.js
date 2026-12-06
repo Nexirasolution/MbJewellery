@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { unstable_cache } from 'next/cache';
-import { Gem } from 'lucide-react';
+import { Gem, X } from 'lucide-react';
 import ProductCard from '@/components/ProductCard';
 import Filters from '@/components/Filters';
 import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
 import { toCardProduct } from '@/lib/cardProduct';
+import { formatINR } from '@/lib/utils';
 
 /* ───────────── Fonts: self-hosted via Fontsource (no Google fetch at build time) ───────────── */
 import '@fontsource/cormorant-garamond/400.css';
@@ -28,7 +29,6 @@ const GOLD = '#D4AF37';
 const IVORY = '#F8F3E9';
 const CHOCOLATE = '#2B1717';
 const CHAMPAGNE = '#E8D8B5';
-const CHAMPAGNE_WASH = '#F1E7CE';
 const MUTED = '#7A6258';
 
 /* ───────────── Animations (CSS only, respects reduced motion) ───────────── */
@@ -49,6 +49,10 @@ const css = `
   .jw-page:hover { background-color: ${BURGUNDY}; color: ${CHAMPAGNE}; transform: translateY(-2px); box-shadow: 0 10px 22px -14px rgba(101,0,24,.65); }
   .jw-page:active { transform: translateY(0); }
 
+  .jw-pill { transition: background-color .3s ease, color .3s ease, transform .3s ease; }
+  .jw-pill:hover { transform: translateY(-2px); }
+  .jw-pill:not(.is-active):hover { background-color: ${BURGUNDY}; color: ${CHAMPAGNE}; }
+
   @keyframes jwRise    { to { opacity: 1; transform: none; } }
   @keyframes jwLine    { to { transform: scaleX(1); } }
   @keyframes jwShimmer { from { background-position: 220% 0; } to { background-position: -220% 0; } }
@@ -57,7 +61,7 @@ const css = `
   @media (prefers-reduced-motion: reduce) {
     .jw-rise, .jw-line { animation: none; opacity: 1; transform: none; }
     .jw-twinkle, .jw-shimmer-text { animation: none; }
-    .jw-page { transition: none; }
+    .jw-page, .jw-pill { transition: none; }
   }
 `;
 
@@ -81,6 +85,7 @@ function Ornament({ delay = '.8s' }) {
 
 const PAGE_SIZE = 24;
 const MAX_PAGE = 100; // stops bots from creating endless cache entries
+const MAX_PRICE = 1000000;
 
 const SORT_MAP = {
   newest: { createdAt: -1 },
@@ -90,13 +95,50 @@ const SORT_MAP = {
   rating: { rating: -1 },
 };
 
-// Cached for 10 minutes per (sort, page). The arguments are part of the cache key.
+// Quick price ranges shown on this page (home-page tags like "Under 999" also work via the URL)
+const PRICE_PRESETS = [
+  { label: 'Under ₹499', min: 0, max: 499 },
+  { label: '₹500 – ₹999', min: 500, max: 999 },
+  { label: '₹1,000 – ₹1,999', min: 1000, max: 1999 },
+  { label: '₹2,000 – ₹2,999', min: 2000, max: 2999 },
+  { label: '₹3,000 & above', min: 3000, max: 0 },
+];
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Turns a URL value into a safe whole number (0 = not set)
+function toPrice(v) {
+  const n = Math.round(Number(Array.isArray(v) ? v[0] : v));
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(n, MAX_PRICE);
+}
+
+function toKeyword(v) {
+  return String(Array.isArray(v) ? v[0] : v || '')
+    .trim()
+    .toLowerCase()
+    .slice(0, 40);
+}
+
+// Cached for 10 minutes per (sort, page, minPrice, maxPrice, q). The arguments are part of the cache key.
 // Call revalidateTag('products') when admin saves a product to refresh it at once.
 const getProducts = unstable_cache(
-  async (sort, page) => {
+  async (sort, page, minPrice, maxPrice, q) => {
     await dbConnect();
 
     const query = { isActive: true };
+
+    if (minPrice || maxPrice) {
+      query.basePrice = {};
+      if (minPrice) query.basePrice.$gte = minPrice;
+      if (maxPrice) query.basePrice.$lte = maxPrice;
+    }
+
+    if (q) {
+      const rx = new RegExp(escapeRegex(q), 'i');
+      query.$or = [{ name: rx }, { tags: rx }, { material: rx }, { description: rx }];
+    }
+
     const sortStage = { ...SORT_MAP[sort], _id: -1 }; // _id keeps page order stable
 
     const [products, total] = await Promise.all([
@@ -116,7 +158,7 @@ const getProducts = unstable_cache(
       total,
     };
   },
-  ['products-list'],
+  ['products-list-v2'],
   { revalidate: 600, tags: ['products'] }
 );
 
@@ -127,18 +169,51 @@ export const metadata = {
 export default async function ProductsPage({ searchParams }) {
   const sp = await searchParams; // Next.js 15: searchParams is a Promise
 
-  // Only accept known sort values and sane page numbers (keeps the cache small)
+  // Only accept known sort values and sane numbers (keeps the cache small)
   const sort = SORT_MAP[sp?.sort] ? sp.sort : 'newest';
   const page = Math.min(Math.max(parseInt(sp?.page, 10) || 1, 1), MAX_PAGE);
+  let minPrice = toPrice(sp?.minPrice);
+  let maxPrice = toPrice(sp?.maxPrice);
+  if (minPrice && maxPrice && minPrice > maxPrice) [minPrice, maxPrice] = [maxPrice, minPrice];
+  const q = toKeyword(sp?.q);
 
   let cards = [];
   let total = 0;
   try {
-    ({ cards, total } = await getProducts(sort, page));
+    ({ cards, total } = await getProducts(sort, page, minPrice, maxPrice, q));
   } catch {}
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const pageHref = (n) => `/products?sort=${sort}&page=${n}`;
+
+  // Builds a link that keeps the current filters and changes only what is passed in
+  const href = (patch = {}) => {
+    const s = { sort, minPrice, maxPrice, q, page, ...patch };
+    const qs = new URLSearchParams();
+    if (s.sort && s.sort !== 'newest') qs.set('sort', s.sort);
+    if (s.minPrice) qs.set('minPrice', String(s.minPrice));
+    if (s.maxPrice) qs.set('maxPrice', String(s.maxPrice));
+    if (s.q) qs.set('q', s.q);
+    if (s.page && s.page > 1) qs.set('page', String(s.page));
+    const str = qs.toString();
+    return str ? `/products?${str}` : '/products';
+  };
+  const pageHref = (n) => href({ page: n });
+
+  const hasPrice = Boolean(minPrice || maxPrice);
+  const hasFilters = hasPrice || Boolean(q);
+
+  const priceLabel =
+    minPrice && maxPrice
+      ? `${formatINR(minPrice)} – ${formatINR(maxPrice)}`
+      : maxPrice
+      ? `Under ${formatINR(maxPrice)}`
+      : minPrice
+      ? `${formatINR(minPrice)} & above`
+      : '';
+
+  // Page heading follows the active filter
+  const lead = hasFilters ? 'Filtered for you' : 'The collection';
+  const headingWord = q ? q.replace(/\b\w/g, (c) => c.toUpperCase()) : hasPrice ? priceLabel : null;
 
   const pageBtn = {
     border: `1px solid ${GOLD}`,
@@ -166,13 +241,17 @@ export default async function ProductsPage({ searchParams }) {
         <span className="absolute bottom-10 right-[30%] hidden sm:block" aria-hidden="true"><Sparkle size={12} delay="2.4s" /></span>
 
         <p className={`${serif.className} jw-rise italic text-lg sm:text-xl`} style={{ color: CHAMPAGNE, '--d': '.2s' }}>
-          The collection
+          {lead}
         </p>
         <h1
           className={`${serif.className} jw-rise text-[42px] sm:text-[60px] leading-[1.02] font-medium mt-1`}
           style={{ color: '#fff', '--d': '.4s' }}
         >
-          All <span className="jw-shimmer-text font-semibold">Jewellery</span>
+          {headingWord ? (
+            <span className="jw-shimmer-text font-semibold">{headingWord}</span>
+          ) : (
+            <>All <span className="jw-shimmer-text font-semibold">Jewellery</span></>
+          )}
         </h1>
         <Ornament />
         <p className="jw-rise text-sm font-light mt-4" style={{ color: CHAMPAGNE, '--d': '.8s' }}>
@@ -189,11 +268,79 @@ export default async function ProductsPage({ searchParams }) {
           <Filters sort={sort} />
         </div>
 
+        {/* Price ranges */}
+        <div className="jw-rise mt-5 flex flex-wrap gap-2.5" style={{ '--d': '.95s' }} role="group" aria-label="Filter by price">
+          {PRICE_PRESETS.map((p) => {
+            const active = p.min === minPrice && p.max === maxPrice;
+            return (
+              <Link
+                key={p.label}
+                href={active ? href({ minPrice: 0, maxPrice: 0, page: 1 }) : href({ minPrice: p.min, maxPrice: p.max, page: 1 })}
+                prefetch={false}
+                aria-pressed={active}
+                className={`jw-pill ${active ? 'is-active' : ''} px-4 py-1.5 text-sm font-medium rounded-full`}
+                style={
+                  active
+                    ? { background: BURGUNDY, color: CHAMPAGNE, border: `1px solid ${BURGUNDY}` }
+                    : { background: '#fff', color: BURGUNDY, border: `1px solid ${GOLD}` }
+                }
+              >
+                {p.label}
+              </Link>
+            );
+          })}
+        </div>
+
+        {/* Active filters (also covers links from the home page like "Under ₹1,999" or ?q=bridal) */}
+        {hasFilters && (
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 text-sm">
+            {hasPrice && (
+              <Link
+                href={href({ minPrice: 0, maxPrice: 0, page: 1 })}
+                prefetch={false}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full"
+                style={{ background: CHAMPAGNE, color: CHOCOLATE }}
+                aria-label={`Remove price filter ${priceLabel}`}
+              >
+                {priceLabel} <X size={13} />
+              </Link>
+            )}
+            {q && (
+              <Link
+                href={href({ q: '', page: 1 })}
+                prefetch={false}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full"
+                style={{ background: CHAMPAGNE, color: CHOCOLATE }}
+                aria-label={`Remove keyword ${q}`}
+              >
+                “{q}” <X size={13} />
+              </Link>
+            )}
+            <Link href={href({ minPrice: 0, maxPrice: 0, q: '', page: 1 })} prefetch={false} className="underline font-light" style={{ color: MUTED }}>
+              Clear all
+            </Link>
+          </div>
+        )}
+
         {cards.length === 0 ? (
           <div className="jw-rise text-center py-20" style={{ '--d': '1s' }}>
             <Gem size={34} className="mx-auto mb-4" style={{ color: GOLD }} strokeWidth={1.25} />
-            <p className={`${serif.className} text-2xl`} style={{ color: CHOCOLATE }}>Nothing here yet</p>
-            <p className="text-sm mt-1 font-light" style={{ color: MUTED }}>New pieces arrive often, so check back soon.</p>
+            <p className={`${serif.className} text-2xl`} style={{ color: CHOCOLATE }}>
+              {hasFilters ? 'No pieces match this filter' : 'Nothing here yet'}
+            </p>
+            <p className="text-sm mt-1 font-light" style={{ color: MUTED }}>
+              {hasFilters ? 'Try a different price range or keyword.' : 'New pieces arrive often, so check back soon.'}
+            </p>
+            {hasFilters && (
+              <Link
+                href="/products"
+                prefetch={false}
+                className="jw-page inline-block mt-6 px-6 py-2.5 text-sm font-medium"
+                style={pageBtn}
+              >
+                View all jewellery
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-10 sm:gap-y-12 mt-8">
