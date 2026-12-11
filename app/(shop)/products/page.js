@@ -53,6 +53,11 @@ const css = `
   .jw-pill:hover { transform: translateY(-2px); }
   .jw-pill:not(.is-active):hover { background-color: ${BURGUNDY}; color: ${CHAMPAGNE}; }
 
+  /* Keeps the sort dropdown above the price pills and product cards.
+     Each .jw-rise element creates its own stacking context, so the
+     Filters wrapper needs its own z-index to sit on top of them. */
+  .jw-filters { position: relative; z-index: 30; }
+
   @keyframes jwRise    { to { opacity: 1; transform: none; } }
   @keyframes jwLine    { to { transform: scaleX(1); } }
   @keyframes jwShimmer { from { background-position: 220% 0; } to { background-position: -220% 0; } }
@@ -87,12 +92,19 @@ const PAGE_SIZE = 24;
 const MAX_PAGE = 100; // stops bots from creating endless cache entries
 const MAX_PRICE = 1000000;
 
+// These keys must match the `value`s in components/Filters.jsx
 const SORT_MAP = {
   newest: { createdAt: -1 },
   priceLow: { basePrice: 1 },
   priceHigh: { basePrice: -1 },
   popular: { soldCount: -1 },
   rating: { rating: -1 },
+};
+
+// Older links may still use these names; they are mapped to the real keys above
+const SORT_ALIASES = {
+  newarrival: 'newest',
+  bestselling: 'popular',
 };
 
 // Quick price ranges shown on this page (home-page tags like "Under 999" also work via the URL)
@@ -118,6 +130,13 @@ function toKeyword(v) {
     .trim()
     .toLowerCase()
     .slice(0, 40);
+}
+
+// Only accept known sort values (keeps the cache small)
+function toSort(v) {
+  const raw = String(Array.isArray(v) ? v[0] : v || '');
+  const key = SORT_ALIASES[raw] || raw;
+  return SORT_MAP[key] ? key : 'newest';
 }
 
 // Cached for 10 minutes per (sort, page, minPrice, maxPrice, q). The arguments are part of the cache key.
@@ -158,7 +177,7 @@ const getProducts = unstable_cache(
       total,
     };
   },
-  ['products-list-v2'],
+  ['products-list-v3'],
   { revalidate: 600, tags: ['products'] }
 );
 
@@ -169,8 +188,7 @@ export const metadata = {
 export default async function ProductsPage({ searchParams }) {
   const sp = await searchParams; // Next.js 15: searchParams is a Promise
 
-  // Only accept known sort values and sane numbers (keeps the cache small)
-  const sort = SORT_MAP[sp?.sort] ? sp.sort : 'newest';
+  const sort = toSort(sp?.sort);
   const page = Math.min(Math.max(parseInt(sp?.page, 10) || 1, 1), MAX_PAGE);
   let minPrice = toPrice(sp?.minPrice);
   let maxPrice = toPrice(sp?.maxPrice);
@@ -181,7 +199,9 @@ export default async function ProductsPage({ searchParams }) {
   let total = 0;
   try {
     ({ cards, total } = await getProducts(sort, page, minPrice, maxPrice, q));
-  } catch {}
+  } catch (err) {
+    console.error('Failed to load products:', err);
+  }
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -260,9 +280,9 @@ export default async function ProductsPage({ searchParams }) {
       </header>
 
       <section className="max-w-6xl mx-auto px-5 sm:px-6 py-10 sm:py-14">
-        {/* Filters (component unchanged, framed to match) */}
+        {/* Filters: jw-filters lifts it above the cards so the sort menu is not hidden */}
         <div
-          className="jw-rise px-4 py-3"
+          className="jw-rise jw-filters px-4 py-3"
           style={{ background: '#fff', border: `1px solid ${CHAMPAGNE}`, '--d': '.9s' }}
         >
           <Filters sort={sort} />
@@ -343,7 +363,7 @@ export default async function ProductsPage({ searchParams }) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-10 sm:gap-y-12 mt-8">
+          <div className="relative z-0 grid grid-cols-2 sm:grid-cols-3 gap-x-4 sm:gap-x-7 gap-y-10 sm:gap-y-12 mt-8">
             {cards.map((p, i) => (
               // First row loads first (it is above the fold)
               <div

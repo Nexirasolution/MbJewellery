@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { ChevronDown, Check } from 'lucide-react';
 
@@ -14,49 +14,59 @@ const CHOCOLATE_FAINT = 'rgba(43, 23, 23, 0.55)';
 
 const FONT = "Georgia, 'Times New Roman', serif";
 
+// These values MUST match the keys of SORT_MAP in app/products/page.jsx
 const OPTIONS = [
-  // { value: 'newest', label: 'Newest' },
+  { value: 'newest', label: 'New Arrival' },
+  { value: 'popular', label: 'Best Selling' },
   { value: 'priceLow', label: 'Price: Low to High' },
   { value: 'priceHigh', label: 'Price: High to Low' },
-  { value: 'newarrival', label: 'New Arrival' },
-  { value: 'bestselling', label: 'Best Selling' },
 ];
 
 export default function Filters({ sort, onSortChange }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
 
   const [open, setOpen] = useState(false);
   const [focusIdx, setFocusIdx] = useState(-1);
   const wrapRef = useRef(null);
 
-  const current = OPTIONS.find((o) => o.value === sort);
+  const current = OPTIONS.find((o) => o.value === sort) || OPTIONS[0];
 
   const handleChange = (value) => {
     if (typeof onSortChange === 'function') {
       onSortChange(value);
-    } else {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('sort', value);
-      params.set('page', '1');
-      router.push(`${pathname}?${params.toString()}`);
+      return;
     }
+    const params = new URLSearchParams(searchParams.toString());
+    // 'newest' is the default, so keep the URL clean
+    if (value === 'newest') params.delete('sort');
+    else params.set('sort', value);
+    params.delete('page'); // back to page 1
+    const qs = params.toString();
+    startTransition(() => {
+      router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    });
   };
 
   const choose = (value) => {
-    handleChange(value);
     setOpen(false);
+    if (value !== sort) handleChange(value);
   };
 
-  // Close on outside click
+  // Close on outside click / tap
   useEffect(() => {
     if (!open) return;
     const onDown = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+    };
   }, [open]);
 
   // Keyboard support
@@ -91,21 +101,23 @@ export default function Filters({ sort, onSortChange }) {
         .jf-bar::after {
           content: ''; position: absolute; left: 0; bottom: -1px; height: 1px; width: 100%;
           background: linear-gradient(90deg, ${GOLD}, transparent);
-          transform-origin: left; animation: jf-draw 1.2s .2s ease both;
+          transform-origin: left; animation: jf-draw 1.2s .2s ease both; pointer-events: none;
         }
 
-        .jf-trigger { position: relative; transition: color .3s ease; }
+        .jf-trigger { position: relative; transition: color .3s ease, opacity .3s ease; }
         .jf-trigger::after {
           content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: ${GOLD};
           transform: scaleX(0); transform-origin: left; transition: transform .45s cubic-bezier(.2,.7,.2,1);
         }
         .jf-trigger:hover::after, .jf-trigger[aria-expanded='true']::after, .jf-trigger:focus-visible::after { transform: scaleX(1); }
         .jf-trigger:focus-visible { outline: none; }
+        .jf-trigger[data-pending='true'] { opacity: .55; }
         .jf-chev { transition: transform .35s cubic-bezier(.2,.7,.2,1); }
         .jf-trigger[aria-expanded='true'] .jf-chev { transform: rotate(180deg); color: ${BURGUNDY}; }
 
         .jf-menu {
-          position: absolute; right: 0; top: calc(100% + 10px); min-width: 210px; z-index: 40; padding: 6px 0;
+          position: absolute; right: 0; top: calc(100% + 10px); min-width: 210px; z-index: 50; padding: 6px 0; margin: 0;
+          list-style: none;
           background: ${IVORY}; border: 1px solid ${GOLD};
           box-shadow: 0 18px 40px -16px rgba(101,0,24,.45);
           transform-origin: top right; animation: jf-open .28s cubic-bezier(.2,.7,.2,1) both;
@@ -171,13 +183,15 @@ export default function Filters({ sort, onSortChange }) {
           style={{ color: CHOCOLATE, fontFamily: FONT, borderBottom: `1px solid ${CHAMPAGNE}` }}
           aria-haspopup="listbox"
           aria-expanded={open}
-          aria-label="Sort products"
+          aria-busy={isPending}
+          data-pending={isPending}
+          aria-label={`Sort products, currently ${current.label}`}
           onClick={() => {
             setOpen((o) => !o);
             setFocusIdx(Math.max(0, OPTIONS.findIndex((o) => o.value === sort)));
           }}
         >
-          <span>{current ? current.label : 'Featured'}</span>
+          <span>{current.label}</span>
           <ChevronDown size={12} strokeWidth={1.5} className="jf-chev" style={{ color: GOLD }} />
         </button>
 
