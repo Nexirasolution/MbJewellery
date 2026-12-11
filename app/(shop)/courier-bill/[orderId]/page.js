@@ -81,7 +81,7 @@ export default async function CourierBillPage({ params }) {
   if (!order) {
     return (
       <div className={`${sans.className} p-10 text-center text-sm`} style={{ color: MUTED }}>
-        Shipping label not found.
+        Shipping label not found
       </div>
     );
   }
