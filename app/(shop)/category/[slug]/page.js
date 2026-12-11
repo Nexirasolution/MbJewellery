@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { unstable_cache } from 'next/cache';
 import ProductCard from '@/components/ProductCard';
-import CategoryFilters from '@/components/CategoryFilters';
+import Filters from '@/components/Filters';
 import { dbConnect } from '@/lib/mongodb';
 import Product from '@/models/Product';
 import Category from '@/models/Category';
@@ -27,6 +27,10 @@ const ANIMATIONS = `
 .mbcat-fade-up { animation: mbcat-fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .mbcat-line { transform-origin: left; animation: mbcat-line-grow 0.8s 0.25s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .mbcat-float { display: inline-block; animation: mbcat-float 3.2s ease-in-out infinite; }
+
+/* Keeps the sort dropdown above the product cards. Every animated card
+   creates its own stacking context, so the filter bar needs a z-index. */
+.mbcat-filters { position: relative; z-index: 30; }
 
 .mbcat-sub .mbcat-ring { transition: transform 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease; }
 .mbcat-sub:hover .mbcat-ring { transform: translateY(-4px); border-color: ${GOLD}; box-shadow: 0 10px 20px rgba(101, 0, 24, 0.18); }
@@ -53,7 +57,7 @@ const ANIMATIONS = `
 const PAGE_SIZE = 24;
 const MAX_PAGE = 100; // stops bots from creating endless cache entries
 
-// Sort values the <Filters> dropdown can produce -> Mongo sort
+// These keys must match the `value`s in components/Filters.jsx
 const SORT_MAP = {
   newest: { createdAt: -1 },
   priceLow: { basePrice: 1 },
@@ -62,30 +66,37 @@ const SORT_MAP = {
   rating: { rating: -1 },
 };
 
-// ASSUMPTION: adjust these field names to match your /api/products route
+// Older links may still use these names; they are mapped to the real keys above
+const SORT_ALIASES = {
+  newarrival: 'newest',
+  bestselling: 'popular',
+};
+
+// ASSUMPTION: adjust these field names to match your Product model
 const FLAG_QUERY = {
   bestseller: { isBestSeller: true },
   topseller: { isTopSeller: true },
   newarrival: { isActiveSeller: true },
 };
 
-function flagToSortValue(flag) {
-  if (flag === 'bestseller') return 'bestselling';
-  if (flag === 'newarrival') return 'newarrival';
+// The sort used when the URL has no ?sort= (depends on the flag)
+function defaultSortFor(flag) {
+  if (flag === 'bestseller' || flag === 'topseller') return 'popular';
   return 'newest';
 }
 
-function sortToApiSort(sort) {
-  if (sort === 'newarrival') return 'newest';
-  if (sort === 'bestselling') return 'popular';
-  return SORT_MAP[sort] ? sort : 'newest';
+// Turns any ?sort= value into a real SORT_MAP key, or null if it is unknown
+function toSort(v) {
+  const raw = String(Array.isArray(v) ? v[0] : v || '');
+  const key = SORT_ALIASES[raw] || raw;
+  return SORT_MAP[key] ? key : null;
 }
 
-// One cached read replaces the two browser -> API calls the old page made.
+// One cached read for category, subcategories and products.
 // The arguments are part of the cache key. Cached for 10 minutes; call
 // revalidateTag('products') / revalidateTag('categories') after admin edits.
 const getCategoryPageData = unstable_cache(
-  async (slug, apiSort, flag, page) => {
+  async (slug, sort, flag, page) => {
     await dbConnect();
 
     const category = await Category.findOne({ slug, isActive: true })
@@ -109,7 +120,7 @@ const getCategoryPageData = unstable_cache(
       Product.find(query)
         // Only what the card needs, and only the first variant
         .select({ slug: 1, name: 1, basePrice: 1, variants: { $slice: 1 } })
-        .sort({ ...SORT_MAP[apiSort], _id: -1 }) // _id keeps page order stable
+        .sort({ ...SORT_MAP[sort], _id: -1 }) // _id keeps page order stable
         .skip((page - 1) * PAGE_SIZE)
         .limit(PAGE_SIZE)
         .lean(),
@@ -132,16 +143,18 @@ const getCategoryPageData = unstable_cache(
       total,
     };
   },
-  ['category-page'],
+  ['category-page-v2'],
   { revalidate: 600, tags: ['products', 'categories'] }
 );
 
 function parseParams(sp) {
-  const flag = FLAG_QUERY[sp?.flag] ? sp.flag : null;
-  // ?sort= wins if valid, otherwise the flag decides the sort (as before)
-  const sortValue = SORT_MAP[sp?.sort] ? sp.sort : flagToSortValue(flag);
+  const rawFlag = String(Array.isArray(sp?.flag) ? sp.flag[0] : sp?.flag || '');
+  const flag = FLAG_QUERY[rawFlag] ? rawFlag : null;
+  const defaultSort = defaultSortFor(flag);
+  // ?sort= wins if valid, otherwise the flag decides the sort
+  const sort = toSort(sp?.sort) || defaultSort;
   const page = Math.min(Math.max(parseInt(sp?.page, 10) || 1, 1), MAX_PAGE);
-  return { flag, sortValue, apiSort: sortToApiSort(sortValue), page };
+  return { flag, sort, defaultSort, page };
 }
 
 function buildHeading(flag, name) {
@@ -155,8 +168,11 @@ function buildHeading(flag, name) {
 export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params; // on Next 14 use: const { slug } = params;
   const sp = await searchParams;
-  const { flag, apiSort, page } = parseParams(sp);
-  const data = await getCategoryPageData(slug, apiSort, flag, page); // cache hit, no extra query
+  const { flag, sort, page } = parseParams(sp);
+  let data = null;
+  try {
+    data = await getCategoryPageData(slug, sort, flag, page); // cache hit, no extra query
+  } catch {}
   if (!data) return {};
   return {
     title: `${buildHeading(flag, data.category.name)} | MB Jewellery`,
@@ -167,21 +183,24 @@ export async function generateMetadata({ params, searchParams }) {
 export default async function CategoryPage({ params, searchParams }) {
   const { slug } = await params; // on Next 14 use: const { slug } = params;
   const sp = await searchParams;
-  const { flag, sortValue, apiSort, page } = parseParams(sp);
+  const { flag, sort, defaultSort, page } = parseParams(sp);
 
-  const data = await getCategoryPageData(slug, apiSort, flag, page);
+  const data = await getCategoryPageData(slug, sort, flag, page);
   if (!data) notFound();
 
   const { category, subcategories, cards, total } = data;
   const heading = buildHeading(flag, category.name);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Keeps the flag and sort when moving between pages
   function pageHref(n) {
     const qs = new URLSearchParams();
     if (flag) qs.set('flag', flag);
-    if (SORT_MAP[sp?.sort] && sp.sort !== 'newest') qs.set('sort', sp.sort);
-    qs.set('page', String(n));
-    return `/category/${slug}?${qs.toString()}`;
+    if (sort !== defaultSort) qs.set('sort', sort);
+    if (n > 1) qs.set('page', String(n));
+    const str = qs.toString();
+    return str ? `/category/${slug}?${str}` : `/category/${slug}`;
   }
 
   return (
@@ -260,11 +279,14 @@ export default async function CategoryPage({ params, searchParams }) {
           </div>
         )}
 
-        <CategoryFilters sort={sortValue} />
+        {/* mbcat-filters lifts the bar above the cards so the sort menu is not hidden */}
+        <div className="mbcat-filters">
+          <Filters sort={sort} defaultSort={defaultSort} />
+        </div>
 
         {cards.length === 0 ? (
           <div className="mbcat-fade-up text-center py-20">
-            <span className="mbcat-float text-4xl">💎</span>
+            <span className="mbcat-float text-4xl" aria-hidden="true">💎</span>
             <p className="mt-3 text-base font-medium" style={{ color: BURGUNDY, fontFamily: FONT_SERIF }}>
               No products found in this category yet.
             </p>
@@ -273,7 +295,7 @@ export default async function CategoryPage({ params, searchParams }) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-4">
+          <div className="relative z-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mt-4">
             {cards.map((p, i) => (
               // Each card fades up in turn (capped so long pages don't feel slow)
               <div
@@ -304,7 +326,7 @@ export default async function CategoryPage({ params, searchParams }) {
                 ← Previous
               </Link>
             ) : (
-              <span style={{ color: CHAMPAGNE }}>← Previous</span>
+              <span style={{ color: CHAMPAGNE }} aria-disabled="true">← Previous</span>
             )}
             <span className="text-xs tracking-wide" style={{ color: INK_SOFT }}>
               Page {page} of {totalPages}
@@ -319,7 +341,7 @@ export default async function CategoryPage({ params, searchParams }) {
                 Next →
               </Link>
             ) : (
-              <span style={{ color: CHAMPAGNE }}>Next →</span>
+              <span style={{ color: CHAMPAGNE }} aria-disabled="true">Next →</span>
             )}
           </nav>
         )}

@@ -22,7 +22,8 @@ const OPTIONS = [
   { value: 'priceHigh', label: 'Price: High to Low' },
 ];
 
-export default function Filters({ sort, onSortChange }) {
+// defaultSort: the sort used when the URL has no ?sort= (e.g. 'popular' on a Best Sellers page)
+export default function Filters({ sort, defaultSort = 'newest', onSortChange }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -40,8 +41,8 @@ export default function Filters({ sort, onSortChange }) {
       return;
     }
     const params = new URLSearchParams(searchParams.toString());
-    // 'newest' is the default, so keep the URL clean
-    if (value === 'newest') params.delete('sort');
+    // The default sort needs no ?sort=, which keeps the URL clean
+    if (value === defaultSort) params.delete('sort');
     else params.set('sort', value);
     params.delete('page'); // back to page 1
     const qs = params.toString();
