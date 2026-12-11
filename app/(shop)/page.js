@@ -218,7 +218,7 @@ async function getData() {
     Product.find({ isActive: true, isActiveSeller: true }).sort({ createdAt: -1 }).limit(FEATURED_LIMIT).lean(),
     Review.find({ isApproved: true, isFeatured: true }).populate('product', 'name').limit(10).lean(),
     Combo.find({ isActive: true }).limit(6).lean(),
-    Category.find({ isActive: true, parent: null }).limit(10).lean(),
+    Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
     Reel.find({ isActive: true }).sort({ sortOrder: 1, createdAt: -1 }).populate('product', 'name slug').limit(REELS_LIMIT).lean(),
     Settings.findOne({ key: 'global' }).select('liveStreams').lean(),
     HomeContent.findOne({ key: 'global' }).lean(),
