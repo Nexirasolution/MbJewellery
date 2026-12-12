@@ -32,11 +32,11 @@ const CHOCOLATE = '#2B1717';
 const CHAMPAGNE = '#E8D8B5';
 const ALERT = '#B0503A';
 
-const SITE_NAME = 'Shea Fashions';
+const SITE_NAME = 'MB Jewellery';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.sheafashions.in';
-const DEFAULT_TITLE = 'Shea Fashions - Fashion Jewellery, Necklaces, Earrings & Bangles Online';
+const DEFAULT_TITLE = 'MB Jewellery - Fashion Jewellery, Necklaces, Earrings & Bangles Online';
 const DEFAULT_DESCRIPTION =
-  'Shop fashion jewellery online from Shea Fashions: necklaces, earrings, bangles, rings, bridal sets and gift combos. Elegant designs, a lasting finish and delivery across India.';
+  'Shop fashion jewellery online from MB Jewellery: necklaces, earrings, bangles, rings, bridal sets and gift combos. Elegant designs, a lasting finish and delivery across India.';
 // Place a 1200x630 image at /public/og-image.jpg
 const DEFAULT_OG_IMAGE = '/og-image.jpg';
 
@@ -78,7 +78,7 @@ export async function generateMetadata() {
       'bangles online',
       'bridal jewellery sets',
       'jewellery gift combos',
-      'Shea Fashions',
+      'MB Jewellery',
       'jewellery India',
     ],
     authors: [{ name: SITE_NAME, url: SITE_URL }],
