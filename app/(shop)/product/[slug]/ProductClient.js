@@ -217,18 +217,20 @@ export default function ProductClient({ data }) {
   }
 
   function handleShare() {
-  const url = window.location.href;
+  // Clean product link, without any ?query or #hash
+  const url = `${window.location.origin}${window.location.pathname}`;
+  const message = `${product.name}\n${url}`;
 
   if (navigator.share) {
-    navigator.share({ title: product.name, text: product.name, url }).catch(() => {});
+    // Name and link go together, so the app can't glue them into one address
+    navigator.share({ title: product.name, text: message }).catch(() => {});
   } else {
     navigator.clipboard
-      .writeText(`${product.name}\n${url}`)
+      .writeText(message)
       .then(() => toast.success('Link copied!'))
       .catch(() => toast.error('Could not copy the link'));
   }
 }
-
   function handleColorChange(v) {
     setActiveVariant(v);
     setActiveImage(0);
