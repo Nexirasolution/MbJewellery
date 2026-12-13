@@ -17,11 +17,18 @@ export async function generateMetadata({ params }) {
   const { slug } = await params; // on Next 14 use: const { slug } = params;
   const data = await getData(slug);
   if (!data?.product) return {};
-  const firstImage = data.product.variants?.[0]?.images?.[0];
+
+  const { name, description, variants } = data.product;
+  const firstImage = variants?.[0]?.images?.[0];
+  const images = firstImage ? [firstImage] : [];
+
   return {
-    title: data.product.name,
-    description: data.product.description?.slice(0, 160),
-    openGraph: { images: firstImage ? [firstImage] : [] },
+    title: name,
+    // Search engines (Google) still get the real product description
+    description: description?.slice(0, 160),
+    // Link previews (WhatsApp, Facebook etc.) show the product name only
+    openGraph: { title: name, description: name, images },
+    twitter: { card: 'summary_large_image', title: name, description: name, images },
   };
 }
 

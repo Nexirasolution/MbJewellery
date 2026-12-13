@@ -217,13 +217,17 @@ export default function ProductClient({ data }) {
   }
 
   function handleShare() {
-    if (navigator.share) {
-      navigator.share({ title: product.name, url: window.location.href }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success('Link copied!');
-    }
+  const url = window.location.href;
+
+  if (navigator.share) {
+    navigator.share({ title: product.name, text: product.name, url }).catch(() => {});
+  } else {
+    navigator.clipboard
+      .writeText(`${product.name}\n${url}`)
+      .then(() => toast.success('Link copied!'))
+      .catch(() => toast.error('Could not copy the link'));
   }
+}
 
   function handleColorChange(v) {
     setActiveVariant(v);

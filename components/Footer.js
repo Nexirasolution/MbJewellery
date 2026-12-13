@@ -14,6 +14,36 @@ const PHONES = ['7330991987'];
 const DEFAULT_WHATSAPP = '917330991987';
 const DEFAULT_EMAIL = 'mbjewellerycollections@gmail.com';
 
+// Social profiles
+const SOCIALS = [
+  {
+    label: 'YouTube',
+    href: 'https://youtube.com/@mbjewellerycollections',
+    icon: (
+      <>
+        <rect x="2" y="5" width="20" height="14" rx="4" />
+        <path d="M10 9l5 3-5 3z" />
+      </>
+    ),
+  },
+  {
+    label: 'Instagram',
+    href: 'https://www.instagram.com/mbjewellerycollections',
+    icon: (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="0.5" />
+      </>
+    ),
+  },
+  {
+    label: 'Facebook',
+    href: 'https://www.facebook.com/share/1Kvj6cczDS/',
+    icon: <path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z" />,
+  },
+];
+
 // Luxury Jewellery palette
 // Royal burgundy footer with ivory text and gold accents. Keep in sync with FooterLinks.
 const BURGUNDY = '#650018'; // primary
@@ -23,7 +53,6 @@ const IVORY = '#F8F3E9'; // main text
 const CHAMPAGNE = '#E8D8B5'; // soft accent
 const BG = BURGUNDY;
 const ACCENT = GOLD;
-const TEXT = IVORY;
 const TEXT_SOFT = 'rgba(248,243,233,0.74)';
 const LINE = 'rgba(212,175,55,0.35)';
 
@@ -45,8 +74,6 @@ function GemMark({ size = 22 }) {
 
 export default async function Footer() {
   const whatsapp = process.env.NEXT_PUBLIC_WHATSAPP || DEFAULT_WHATSAPP;
-  // Leave NEXT_PUBLIC_INSTAGRAM unset to hide it in the footer.
-  const instagram = process.env.NEXT_PUBLIC_INSTAGRAM || '';
   const email = process.env.NEXT_PUBLIC_EMAIL || DEFAULT_EMAIL;
   const categories = await getCategories();
 
@@ -117,6 +144,11 @@ export default async function Footer() {
 
         .jw-dot { animation: jw-pulse 2.4s ease-in-out infinite; }
 
+        /* Social icons */
+        .jw-social { transition: transform .3s ease, background-color .3s ease; }
+        .jw-social:hover { transform: translateY(-2px); background-color: rgba(212,175,55,.14); }
+        .jw-social:focus-visible { outline: 2px solid ${GOLD}; outline-offset: 3px; }
+
         .jw-credit { transition: opacity .3s ease, letter-spacing .4s ease; }
         .jw-credit:hover { letter-spacing: .04em; }
 
@@ -130,6 +162,7 @@ export default async function Footer() {
 
         @media (prefers-reduced-motion: reduce) {
           .jw-footer::before, .jw-reveal, .jw-brand::after, .jw-shimmer-text, .jw-gem, .jw-dot, .jw-spark { animation: none !important; }
+          .jw-social { transition: none; }
           .jw-spark { opacity: .5; }
           .jw-shimmer-text { color: ${IVORY}; background: none; }
         }
@@ -187,15 +220,46 @@ export default async function Footer() {
             <span className="jw-dot w-1.5 h-1.5 rounded-full" style={{ background: ACCENT }} />
             Online sales only
           </p>
+
+          {/* Social links */}
+          <div className="flex gap-3 mt-5">
+            {SOCIALS.map((s) => (
+              <a
+                key={s.label}
+                href={s.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${STORE_NAME} on ${s.label}`}
+                title={s.label}
+                className="jw-social w-10 h-10 flex items-center justify-center rounded-full"
+                style={{ color: GOLD, border: `1px solid ${LINE}` }}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {s.icon}
+                </svg>
+              </a>
+            ))}
+          </div>
         </div>
 
         {/* Shop / Quick Links / Connect — accordion on mobile, columns on desktop */}
         <div className="sm:col-span-8 jw-reveal">
+          {/* instagram is empty because it's already in the social icons above */}
           <FooterLinks
             categories={categories}
             quickLinks={quickLinks}
             whatsapp={whatsapp}
-            instagram={instagram}
+            instagram=""
             phones={PHONES}
             email={email}
           />
