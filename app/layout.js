@@ -33,7 +33,7 @@ const CHAMPAGNE = '#E8D8B5';
 const ALERT = '#B0503A';
 
 const SITE_NAME = 'MB Jewellery';
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.sheafashions.in';
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mbjewellery.co.in';
 const DEFAULT_TITLE = 'MB Jewellery - Fashion Jewellery, Necklaces, Earrings & Bangles Online';
 const DEFAULT_DESCRIPTION =
   'Shop fashion jewellery online from MB Jewellery: necklaces, earrings, bangles, rings, bridal sets and gift combos. Elegant designs, a lasting finish and delivery across India.';

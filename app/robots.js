@@ -1,5 +1,5 @@
 export default function robots() {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.sheafashions.in').replace(/\/+$/, '');
+  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.mbjewellery.co.in').replace(/\/+$/, '');
 
   return {
     rules: [
