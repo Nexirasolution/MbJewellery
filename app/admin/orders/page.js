@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, ScanLine, Truck, Phone } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ScanLine, Truck, Phone, ImageOff } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import { buildProductIndex, resolveOrderItem } from '@/lib/orderItemResolver';
 import OrderItemModal from '@/components/admin/OrderItemModal';
@@ -40,6 +40,44 @@ const DATE_PRESETS = [
     },
   },
 ];
+
+// Accepts a URL string, a { url } object, or an array of either
+function imageUrl(src) {
+  const first = Array.isArray(src) ? src[0] : src;
+  if (!first) return '';
+  return typeof first === 'string' ? first : first.url || first.secure_url || '';
+}
+
+function itemImage(r) {
+  return (
+    imageUrl(r.image) ||
+    imageUrl(r.item.image) ||
+    imageUrl(r.product?.images) ||
+    imageUrl(r.product?.image)
+  );
+}
+
+function Thumb({ src }) {
+  const [failedSrc, setFailedSrc] = useState('');
+
+  if (!src || failedSrc === src) {
+    return (
+      <span className="w-9 h-9 shrink-0 rounded-md bg-brand-ink/10 flex items-center justify-center">
+        <ImageOff size={14} />
+      </span>
+    );
+  }
+
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setFailedSrc(src)}
+      className="w-9 h-9 shrink-0 rounded-md object-cover"
+    />
+  );
+}
 
 // Builds [1, '…', 4, 5, 6, '…', 20] style page lists
 function pageList(current, total) {
@@ -182,7 +220,7 @@ export default function AdminOrdersPage() {
   }
 
   function openItem(r) {
-    setModalItem({ item: r.item, image: r.image, categoryName: categoryName(r.category), productSku: r.product?.sku });
+    setModalItem({ item: r.item, image: itemImage(r), categoryName: categoryName(r.category), productSku: r.product?.sku });
   }
 
   function itemVariant(item) {
@@ -335,10 +373,13 @@ export default function AdminOrdersPage() {
                     <button
                       key={i}
                       onClick={() => openItem(r)}
-                      className="text-xs px-2.5 py-1.5 rounded-full bg-brand-ink/5 text-brand-ink/70 text-left"
+                      className="flex items-center gap-2 max-w-full text-xs p-1.5 pr-2.5 rounded-lg bg-brand-ink/5 text-brand-ink/70 text-left"
                     >
-                      {r.item.name}
-                      {itemVariant(r.item) && <span className="opacity-70"> · {itemVariant(r.item)}</span>} x{r.item.qty}
+                      <Thumb src={itemImage(r)} />
+                      <span className="min-w-0">
+                        {r.item.name}
+                        {itemVariant(r.item) && <span className="opacity-70"> · {itemVariant(r.item)}</span>} x{r.item.qty}
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -389,18 +430,21 @@ export default function AdminOrdersPage() {
                   <tr key={o._id} className="border-b border-brand-ink/5">
                     <td className="p-3 font-medium">{o.orderNumber}</td>
                     <td className="p-3">{o.customer?.name}<br /><span className="text-xs text-brand-ink/50">{o.customer?.phone}</span></td>
-                    <td className="p-3 max-w-[220px]">
+                    <td className="p-3 min-w-[220px] max-w-[260px]">
                       <div className="flex flex-wrap gap-1">
                         {o.resolvedItems.map((r, i) => (
                           <button
                             key={i}
                             onClick={() => openItem(r)}
-                            className="text-xs px-2 py-1 rounded-full bg-brand-ink/5 text-brand-ink/70 hover:bg-brand-magenta hover:text-white transition-colors"
+                            className="flex items-center gap-2 max-w-full text-left text-xs p-1.5 pr-2.5 rounded-lg bg-brand-ink/5 text-brand-ink/70 hover:bg-brand-magenta hover:text-white transition-colors"
                             title={[r.item.sku, r.item.sleeveType, r.item.zipType, r.item.pantOption?.name, r.item.shawlOption?.name].filter(Boolean).join(' · ') || r.item.name}
                           >
-                            {r.item.name}
-                            {itemVariant(r.item) && <span className="opacity-70"> · {itemVariant(r.item)}</span>}
-                            {' '}x{r.item.qty}
+                            <Thumb src={itemImage(r)} />
+                            <span className="min-w-0">
+                              {r.item.name}
+                              {itemVariant(r.item) && <span className="opacity-70"> · {itemVariant(r.item)}</span>}
+                              {' '}x{r.item.qty}
+                            </span>
                           </button>
                         ))}
                       </div>
