@@ -92,7 +92,7 @@ function ProductCard({ product, priority = false }) {
               </div>
             )}
 
-            {/* Status badge: small, top-left */}
+            {/* Stock badge: small, top-left */}
             <div className="absolute top-2 left-2 z-10">
               {outOfStock ? (
                 <span
@@ -106,16 +106,16 @@ function ProductCard({ product, priority = false }) {
                   className="text-[9px] font-semibold uppercase tracking-[0.14em] leading-none inline-block"
                   style={{ ...pillSmall, color: GOLD, background: BURGUNDY, border: `1px solid ${GOLD}` }}
                 >
-                  {totalStock} left
+                  Only {totalStock} left
                 </span>
-              ) : discountPct > 0 ? (
+              ) : (
                 <span
                   className="text-[9px] font-semibold uppercase tracking-[0.14em] leading-none inline-block"
                   style={{ ...pillSmall, color: BURGUNDY, background: GOLD }}
                 >
-                  Sale
+                  {totalStock} in stock
                 </span>
-              ) : null}
+              )}
             </div>
 
             {/* "View details" ribbon slides up on hover (desktop only; touch has no hover) */}
