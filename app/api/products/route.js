@@ -13,13 +13,11 @@ import { sanitizeFreeShipping } from '@/lib/freeShipping';
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// GET /api/products?category=slug&q=bridal&size=M&minPrice=0&maxPrice=2000&sort=newest&page=1&limit=20&flag=bestseller
-// Pass limit=all to skip pagination entirely and return every matching product.
-export async function GET(req) {
+async function listProducts(req, includeInactive) {
   try {
     await dbConnect();
     const { searchParams } = new URL(req.url);
-    const query = { isActive: true };
+    const query = includeInactive ? {} : { isActive: true };
 
     const categorySlug = searchParams.get('category');
     if (categorySlug) {
@@ -101,10 +99,7 @@ export async function GET(req) {
       productsQuery = productsQuery.skip((page - 1) * limit).limit(limit);
     }
 
-    const [products, total] = await Promise.all([
-      productsQuery,
-      Product.countDocuments(query),
-    ]);
+    const [products, total] = await Promise.all([productsQuery, Product.countDocuments(query)]);
 
     return NextResponse.json(
       {
@@ -113,12 +108,28 @@ export async function GET(req) {
         page: fetchAll ? 1 : page,
         pages: fetchAll ? 1 : Math.max(1, Math.ceil(total / limit)),
       },
-      { headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' } }
+      {
+        headers: {
+          'Cache-Control': includeInactive
+            ? 'private, no-store'
+            : 'public, s-maxage=30, stale-while-revalidate=120',
+        },
+      }
     );
   } catch (err) {
     console.error('GET /api/products error:', err);
     return NextResponse.json({ error: err.message || 'Failed to fetch products' }, { status: 500 });
   }
+}
+
+// Admin-only listing: also returns inactive products
+const listForAdmin = requireAdmin(async (req) => listProducts(req, true));
+
+// GET /api/products?category=slug&q=bridal&size=M&minPrice=0&maxPrice=2000&sort=newest&page=1&limit=20&flag=bestseller
+// limit=all skips pagination. includeInactive=true is admin only.
+export async function GET(req, context) {
+  const includeInactive = new URL(req.url).searchParams.get('includeInactive') === 'true';
+  return includeInactive ? listForAdmin(req, context) : listProducts(req, false);
 }
 
 export const POST = requireAdmin(async (req) => {
@@ -139,9 +150,7 @@ export const POST = requireAdmin(async (req) => {
     if (exists) return NextResponse.json({ error: 'A product with this slug already exists' }, { status: 409 });
 
     // Lowest of every variant price and every per-size price
-    const basePrice = body.variants?.length
-      ? computeBasePrice(body.variants)
-      : body.basePrice || 0;
+    const basePrice = body.variants?.length ? computeBasePrice(body.variants) : body.basePrice || 0;
 
     const weight = Math.max(0, Number(body.weight) || 0); // grams, manual entry
     const product = await Product.create({ ...body, slug, sku, basePrice, weight });

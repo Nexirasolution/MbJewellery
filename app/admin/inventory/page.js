@@ -5,46 +5,59 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import { Save, Search, X, ChevronDown, ChevronRight } from 'lucide-react';
 
+const OTHER_ID = 'other';
+
+const catId = (c) => c?._id || c || null;
+const parentId = (c) => c?.parent?._id || c?.parent || null;
+const editKey = (productId, variantId, size) => `${productId}-${variantId}-${size}`;
+// Best available image for a variant, falling back to the product image
+const variantImage = (product, variant) => variant?.images?.[0] || product?.images?.[0] || null;
+
 export default function AdminInventoryPage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [edits, setEdits] = useState({});
   const [loading, setLoading] = useState(true);
-
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [collapsed, setCollapsed] = useState({}); // parentId -> bool
-
-  // --- Image zoom modal state ---
+  const [collapsed, setCollapsed] = useState({});
   const [zoomImage, setZoomImage] = useState(null); // { src, alt } | null
 
-  async function load() {
-    setLoading(true);
-    const res = await fetch('/api/products?limit=200');
-    const data = await res.json();
-    setProducts(data.products || []);
-    setLoading(false);
+  // showSpinner is false after saving, so the table doesn't flash or lose scroll position
+  async function load(showSpinner = true) {
+    if (showSpinner) setLoading(true);
+    try {
+      // limit=all: every product. t: skips any cached copy so stock is fresh.
+      const res = await fetch(`/api/products?limit=all&includeInactive=true&t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load products');
+      setProducts(data.products || []);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
     load();
-    fetch('/api/categories').then((r) => r.json()).then((d) => setCategories(d.categories || []));
+    fetch('/api/categories?includeInactive=true', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => setCategories(d.categories || []))
+      .catch(() => toast.error('Failed to load categories'));
   }, []);
 
-  // Close zoom modal on Escape
   useEffect(() => {
     if (!zoomImage) return;
-    function onKey(e) {
-      if (e.key === 'Escape') setZoomImage(null);
-    }
+    const onKey = (e) => e.key === 'Escape' && setZoomImage(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomImage]);
 
-  function editKey(productId, variantId, size) { return `${productId}-${variantId}-${size}`; }
-
-  function setStock(productId, variantId, size, value) {
-    setEdits((e) => ({ ...e, [editKey(productId, variantId, size)]: value }));
+  function setStock(key, value) {
+    setEdits((e) => ({ ...e, [key]: value }));
   }
 
   async function saveRow(product, variant, sizeObj) {
@@ -62,184 +75,170 @@ export default function AdminInventoryPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ variants: updatedVariants })
     });
-    if (res.ok) {
-      toast.success('Stock updated');
-      load();
-    } else toast.error('Failed to update stock');
+    if (!res.ok) return toast.error('Failed to update stock');
+
+    toast.success('Stock updated');
+    await load(false);
+    setEdits((e) => {
+      const next = { ...e };
+      delete next[key];
+      return next;
+    });
   }
 
-  function catId(c) { return c?._id || c; }
-  function parentId(c) { return c?.parent?._id || c?.parent || null; }
+  const catMap = useMemo(() => Object.fromEntries(categories.map((c) => [c._id, c])), [categories]);
 
-  // Get the best available image for a variant, falling back to the product image
-  function variantImage(product, variant) {
-    return variant?.images?.[0] || product?.images?.[0] || null;
+  // Category id followed by all of its ancestors (any depth)
+  function categoryChain(id) {
+    const chain = [];
+    let current = catMap[id];
+    while (current && !chain.includes(current._id)) {
+      chain.push(current._id);
+      current = catMap[parentId(current)];
+    }
+    return chain;
   }
 
-  const catMap = useMemo(() => {
-    const map = {};
-    categories.forEach((c) => { map[c._id] = c; });
-    return map;
-  }, [categories]);
-
-  // --- Search + category filter ---
   const filteredProducts = useMemo(() => {
-    let list = [...products];
-
     const q = search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (p) => p.name?.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q)
-      );
-    }
-
-    if (categoryFilter !== 'all') {
-      list = list.filter((p) => {
-        const pCatId = catId(p.category);
-        if (pCatId === categoryFilter) return true;
-        // also match if selected filter is a parent category and product belongs to a child of it
-        const pCat = catMap[pCatId];
-        return parentId(pCat) === categoryFilter;
-      });
-    }
-
-    return list;
+    return products.filter((p) => {
+      if (q && !p.name?.toLowerCase().includes(q) && !p.sku?.toLowerCase().includes(q)) return false;
+      if (categoryFilter === 'all') return true;
+      return categoryChain(catId(p.category)).includes(categoryFilter);
+    });
   }, [products, search, categoryFilter, catMap]);
 
-  // --- Category product counts (for summary cards, based on ALL products, not filtered) ---
-  const categoryCounts = useMemo(() => {
-    const direct = {};
-    categories.forEach((c) => { direct[c._id] = 0; });
-    products.forEach((p) => {
-      const cid = catId(p.category);
-      if (direct[cid] !== undefined) direct[cid] += 1;
-    });
-    const total = { ...direct };
-    categories.forEach((c) => {
-      const pid = parentId(c);
-      if (pid && total[pid] !== undefined) total[pid] += direct[c._id] || 0;
-    });
-    return { direct, total };
-  }, [categories, products]);
+  const roots = categories.filter((c) => !parentId(c));
 
-  function productStock(p) {
-    return p.variants.reduce(
-      (sum, v) =>
-        sum +
-        v.sizes.reduce((s, sz) => {
-          const key = editKey(p._id, v._id, sz.size);
-          const val = edits[key] !== undefined ? Number(edits[key]) : sz.stock;
-          return s + (Number(val) || 0);
-        }, 0),
-      0
+  // Every filtered product lands in exactly one group, so none can disappear
+  const grouped = useMemo(() => {
+    const groups = {};
+    filteredProducts.forEach((p) => {
+      const cid = catId(p.category);
+      const chain = categoryChain(cid);
+      const top = catMap[chain[chain.length - 1]];
+      const rootId = top && !parentId(top) ? top._id : OTHER_ID;
+      const group = (groups[rootId] ||= { id: rootId, name: top && rootId !== OTHER_ID ? top.name : 'Other / No category', subs: {} });
+
+      const subId = cid || OTHER_ID;
+      const subName = cid === rootId
+        ? `Directly in ${group.name}`
+        : catMap[cid]?.name || p.category?.name || 'No category';
+      (group.subs[subId] ||= { id: subId, name: subName, products: [] }).products.push(p);
+    });
+
+    return [...categories.filter((c) => !parentId(c)).map((c) => c._id), OTHER_ID]
+      .filter((id) => groups[id])
+      .map((id) => ({ ...groups[id], subs: Object.values(groups[id].subs) }));
+  }, [categories, filteredProducts, catMap]);
+
+  function stockValue(p, v, s) {
+    const key = editKey(p._id, v._id, s.size);
+    return edits[key] !== undefined ? edits[key] : s.stock;
+  }
+
+  function totalStock(list) {
+    let total = 0;
+    list.forEach((p) =>
+      p.variants?.forEach((v) =>
+        v.sizes?.forEach((s) => { total += Number(stockValue(p, v, s)) || 0; })
+      )
+    );
+    return total;
+  }
+
+  function productLink(p) {
+    return (
+      <>
+        <Link
+          href={`/product/${p.slug || p._id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-brand-magenta hover:underline"
+        >
+          {p.name}
+        </Link>
+        {p.isActive === false && <span className="ml-1 text-xs text-brand-ink/40">(inactive)</span>}
+      </>
     );
   }
 
-  // --- Group filtered products by parent category -> child category ---
-  const grouped = useMemo(() => {
-    const parents = categories.filter((c) => !c.parent);
-
-    return parents
-      .map((parent) => {
-        const children = categories.filter((c) => parentId(c) === parent._id);
-
-        const childGroups = children
-          .map((child) => ({
-            category: child,
-            products: filteredProducts.filter((p) => catId(p.category) === child._id),
-          }))
-          .filter((g) => g.products.length > 0);
-
-        const directProducts = filteredProducts.filter((p) => catId(p.category) === parent._id);
-
-        return { parent, directProducts, childGroups };
-      })
-      .filter((g) => g.directProducts.length > 0 || g.childGroups.length > 0);
-  }, [categories, filteredProducts]);
-
-  function toggleCollapse(id) {
-    setCollapsed((c) => ({ ...c, [id]: !c[id] }));
-  }
-
-  function ProductStockTable({ list }) {
+  // A plain function, not a component: a nested component would remount on every
+  // keystroke and the stock input would lose focus.
+  function renderStockTable(list) {
     return (
-      <table className="w-full text-sm mb-2">
-        <thead>
-          <tr className="text-left border-b border-brand-ink/10 text-brand-ink/40 text-xs">
-            <th className="p-2">Image</th>
-            <th className="p-2">Product</th>
-            <th className="p-2">Product SKU</th>
-            <th className="p-2">Color</th>
-            <th className="p-2">Size</th>
-            <th className="p-2">Size SKU</th>
-            <th className="p-2">Stock</th>
-            <th className="p-2"></th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.flatMap((p) =>
-            p.variants.flatMap((v) =>
-              v.sizes.map((s) => {
-                const key = editKey(p._id, v._id, s.size);
-                const value = edits[key] !== undefined ? edits[key] : s.stock;
-                const img = variantImage(p, v);
-                return (
-                  <tr key={key} className="border-b border-brand-ink/5">
-                    <td className="p-2">
-                      {img ? (
-                        <button
-                          type="button"
-                          onClick={() => setZoomImage({ src: img, alt: `${p.name} - ${v.color}` })}
-                          className="block w-12 h-12 rounded-lg overflow-hidden border border-brand-ink/10 hover:opacity-80 transition-opacity"
-                          title="Click to zoom"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={img}
-                            alt={`${p.name} - ${v.color}`}
-                            className="w-full h-full object-cover"
-                          />
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm mb-2">
+          <thead>
+            <tr className="text-left border-b border-brand-ink/10 text-brand-ink/40 text-xs">
+              {['Image', 'Product', 'Product SKU', 'Color', 'Size', 'Size SKU', 'Stock', ''].map((h) => (
+                <th key={h} className="p-2">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {list.flatMap((p) => {
+              const rows = (p.variants || []).flatMap((v) =>
+                (v.sizes || []).map((s) => {
+                  const key = editKey(p._id, v._id, s.size);
+                  const value = stockValue(p, v, s);
+                  const img = variantImage(p, v);
+                  const alt = `${p.name} - ${v.color}`;
+                  return (
+                    <tr key={key} className="border-b border-brand-ink/5">
+                      <td className="p-2">
+                        {img ? (
+                          <button
+                            type="button"
+                            onClick={() => setZoomImage({ src: img, alt })}
+                            className="block w-12 h-12 rounded-lg overflow-hidden border border-brand-ink/10 hover:opacity-80 transition-opacity"
+                            title="Click to zoom"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={img} alt={alt} className="w-full h-full object-cover" />
+                          </button>
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg bg-brand-ink/5 flex items-center justify-center text-[10px] text-brand-ink/30">
+                            No image
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-2">{productLink(p)}</td>
+                      <td className="p-2 text-xs text-brand-ink/50">{p.sku || '—'}</td>
+                      <td className="p-2">{v.color}</td>
+                      <td className="p-2">{s.size}</td>
+                      <td className="p-2 text-xs text-brand-ink/50">{s.sku || '—'}</td>
+                      <td className="p-2">
+                        <input
+                          type="number"
+                          min="0"
+                          className={`w-20 border rounded-lg px-2 py-1 text-sm ${Number(value) <= 5 ? 'border-brand-magenta text-brand-magenta' : ''}`}
+                          value={value ?? ''}
+                          onChange={(e) => setStock(key, e.target.value)}
+                        />
+                      </td>
+                      <td className="p-2">
+                        <button type="button" onClick={() => saveRow(p, v, s)} className="text-brand-magenta" aria-label="Save">
+                          <Save size={16} />
                         </button>
-                      ) : (
-                        <div className="w-12 h-12 rounded-lg bg-brand-ink/5 flex items-center justify-center text-[10px] text-brand-ink/30">
-                          No image
-                        </div>
-                      )}
-                    </td>
-                    <td className="p-2">
-                      <Link
-                        href={`/product/${p.slug || p._id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:text-brand-magenta hover:underline"
-                      >
-                        {p.name}
-                      </Link>
-                    </td>
-                    <td className="p-2 text-xs text-brand-ink/50">{p.sku || '—'}</td>
-                    <td className="p-2">{v.color}</td>
-                    <td className="p-2">{s.size}</td>
-                    <td className="p-2 text-xs text-brand-ink/50">{s.sku || '—'}</td>
-                    <td className="p-2">
-                      <input
-                        type="number"
-                        className={`w-20 border rounded-lg px-2 py-1 text-sm ${value <= 5 ? 'border-brand-magenta text-brand-magenta' : ''}`}
-                        value={value}
-                        onChange={(e) => setStock(p._id, v._id, s.size, e.target.value)}
-                      />
-                    </td>
-                    <td className="p-2">
-                      <button onClick={() => saveRow(p, v, s)} className="text-brand-magenta">
-                        <Save size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })
-            )
-          )}
-        </tbody>
-      </table>
+                      </td>
+                    </tr>
+                  );
+                })
+              );
+              if (rows.length) return rows;
+              return [
+                <tr key={p._id} className="border-b border-brand-ink/5">
+                  <td className="p-2">—</td>
+                  <td className="p-2">{productLink(p)}</td>
+                  <td className="p-2 text-xs text-brand-ink/50">{p.sku || '—'}</td>
+                  <td className="p-2 text-xs text-brand-ink/40" colSpan={5}>No variants or sizes added</td>
+                </tr>
+              ];
+            })}
+          </tbody>
+        </table>
+      </div>
     );
   }
 
@@ -247,7 +246,6 @@ export default function AdminInventoryPage() {
     <div>
       <h1 className="font-display text-2xl font-bold text-brand-magenta mb-5">Inventory</h1>
 
-      {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-4">
         <div className="relative flex-1 min-w-[220px]">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-ink/40" />
@@ -270,11 +268,11 @@ export default function AdminInventoryPage() {
           className="px-3 py-2 text-sm rounded-lg border border-brand-ink/10 outline-none"
         >
           <option value="all">All Categories</option>
-          {categories.filter((c) => !c.parent).map((parent) => (
+          {roots.map((parent) => (
             <optgroup key={parent._id} label={parent.name}>
               <option value={parent._id}>{parent.name} (all)</option>
               {categories
-                .filter((c) => parentId(c) === parent._id)
+                .filter((c) => c._id !== parent._id && categoryChain(c._id).includes(parent._id))
                 .map((child) => (
                   <option key={child._id} value={child._id}>— {child.name}</option>
                 ))}
@@ -283,20 +281,19 @@ export default function AdminInventoryPage() {
         </select>
       </div>
 
-      {/* Category summary cards */}
       {!loading && (
         <div className="flex flex-wrap gap-2 mb-6">
-          {categories
-            .filter((c) => !c.parent)
-            .map((parent) => (
-              <div
-                key={parent._id}
-                className="px-3 py-2 rounded-lg text-xs border border-brand-ink/10 bg-white"
-              >
-                <span className="font-semibold text-brand-magenta">{parent.name}</span>
-                <span className="text-brand-ink/50"> — {categoryCounts.total[parent._id] || 0} products</span>
-              </div>
-            ))}
+          <div className="px-3 py-2 rounded-lg text-xs border border-brand-ink/10 bg-white font-semibold">
+            All — {products.length} products
+          </div>
+          {roots.map((parent) => (
+            <div key={parent._id} className="px-3 py-2 rounded-lg text-xs border border-brand-ink/10 bg-white">
+              <span className="font-semibold text-brand-magenta">{parent.name}</span>
+              <span className="text-brand-ink/50">
+                {' '}— {products.filter((p) => categoryChain(catId(p.category)).includes(parent._id)).length} products
+              </span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -306,52 +303,37 @@ export default function AdminInventoryPage() {
         <p className="text-center text-brand-ink/40 py-10">No products match your filters.</p>
       ) : (
         <div className="space-y-4">
-          {grouped.map(({ parent, directProducts, childGroups }) => {
-            const isCollapsed = collapsed[parent._id];
-            const parentStock =
-              directProducts.reduce((sum, p) => sum + productStock(p), 0) +
-              childGroups.reduce((sum, g) => sum + g.products.reduce((s, p) => s + productStock(p), 0), 0);
-            const parentProductCount =
-              directProducts.length + childGroups.reduce((sum, g) => sum + g.products.length, 0);
-
+          {grouped.map((group) => {
+            const isCollapsed = collapsed[group.id];
+            const groupProducts = group.subs.flatMap((s) => s.products);
             return (
-              <div key={parent._id} className="card-soft">
+              <div key={group.id} className="card-soft">
                 <button
-                  onClick={() => toggleCollapse(parent._id)}
+                  onClick={() => setCollapsed((c) => ({ ...c, [group.id]: !c[group.id] }))}
                   className="w-full flex items-center justify-between p-3"
                 >
                   <span className="flex items-center gap-2 font-display font-bold text-brand-magenta">
                     {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                    {parent.name}
+                    {group.name}
                   </span>
                   <span className="text-xs text-brand-ink/50">
-                    {parentProductCount} products &middot; {parentStock} units in stock
+                    {groupProducts.length} products &middot; {totalStock(groupProducts)} units in stock
                   </span>
                 </button>
 
                 {!isCollapsed && (
                   <div className="px-3 pb-3">
-                    {directProducts.length > 0 && (
-                      <div className="mb-3">
-                        <p className="text-xs font-semibold text-brand-ink/40 mb-1">Uncategorized within {parent.name}</p>
-                        <ProductStockTable list={directProducts} />
-                      </div>
-                    )}
-
-                    {childGroups.map(({ category, products: childProducts }) => {
-                      const childStock = childProducts.reduce((s, p) => s + productStock(p), 0);
-                      return (
-                        <div key={category._id} className="mb-4">
-                          <div className="flex items-center justify-between mb-1">
-                            <p className="text-sm font-semibold text-brand-ink/70">{category.name}</p>
-                            <p className="text-xs text-brand-ink/40">
-                              {childProducts.length} products &middot; {childStock} units in stock
-                            </p>
-                          </div>
-                          <ProductStockTable list={childProducts} />
+                    {group.subs.map((sub) => (
+                      <div key={sub.id} className="mb-4">
+                        <div className="flex items-center justify-between mb-1">
+                          <p className="text-sm font-semibold text-brand-ink/70">{sub.name}</p>
+                          <p className="text-xs text-brand-ink/40">
+                            {sub.products.length} products &middot; {totalStock(sub.products)} units in stock
+                          </p>
                         </div>
-                      );
-                    })}
+                        {renderStockTable(sub.products)}
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
@@ -360,7 +342,6 @@ export default function AdminInventoryPage() {
         </div>
       )}
 
-      {/* Image zoom modal */}
       {zoomImage && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-6"

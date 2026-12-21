@@ -7,12 +7,10 @@ import Category from '@/models/Category';
 import slugify from 'slugify';
 import { requireAdmin } from '@/lib/apiAuth';
 
-// GET /api/categories
-//   categories: flat, sorted list of every active category
-//   topLevel:   main categories, each with a `subcategories` array
-export async function GET() {
+async function listCategories(includeInactive) {
   await dbConnect();
-  const categories = await Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 });
+  const filter = includeInactive ? {} : { isActive: true };
+  const categories = await Category.find(filter).sort({ sortOrder: 1, name: 1 });
 
   const byParent = {};
   for (const c of categories) {
@@ -27,6 +25,18 @@ export async function GET() {
   }));
 
   return NextResponse.json({ categories, topLevel });
+}
+
+// Admin-only listing: also returns inactive categories
+const listForAdmin = requireAdmin(async () => listCategories(true));
+
+// GET /api/categories
+//   categories: flat, sorted list of categories (active only by default)
+//   topLevel:   main categories, each with a `subcategories` array
+//   includeInactive=true is admin only
+export async function GET(req, context) {
+  const includeInactive = new URL(req.url).searchParams.get('includeInactive') === 'true';
+  return includeInactive ? listForAdmin(req, context) : listCategories(false);
 }
 
 export const POST = requireAdmin(async (req) => {
